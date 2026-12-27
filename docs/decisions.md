@@ -73,3 +73,7 @@ the Phase 1 engine intentionally applies these 11 fixes:
     config, task, stratification flag, row counts, selected features, log shifts,
     winsor limits, target metadata, all warnings (config + runtime), UTC timestamp,
     and duration.
+12. **IQR NaN policy aligned with Z-score & PSO oversubscription fix**:
+    `apply_iqr` keeps NaN rows (`x[col].isna() | bounds`) consistently with
+    `apply_zscore`, and `fitness_score` runs `cross_val_score(..., n_jobs=1)` since
+    the inner `RandomForest` already uses `n_jobs=-1`.

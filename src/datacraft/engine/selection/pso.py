@@ -44,7 +44,7 @@ def fitness_score(
                 n_jobs=-1,
             )
             scoring = "r2"
-        scores = cross_val_score(model, x_sel, y_arr, cv=3, scoring=scoring, n_jobs=-1)
+        scores = cross_val_score(model, x_sel, y_arr, cv=3, scoring=scoring, n_jobs=1)
         return float(np.mean(scores))
     except Exception:
         return -1.0

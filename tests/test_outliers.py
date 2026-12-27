@@ -20,6 +20,18 @@ def test_iqr_filters_and_aligns_y() -> None:
     assert warnings
 
 
+def test_iqr_keeps_nan_rows() -> None:
+    x = pd.DataFrame({"val": [10.0, 11.0, 12.0, 11.5, np.nan, 100.0]})
+    y = pd.Series([0, 0, 1, 1, 0, 1], name="target")
+    warnings: list[str] = []
+
+    x_out, y_out = apply_iqr(x, y, ["val"], warnings)
+    assert len(x_out) == 5
+    assert x_out["val"].isna().sum() == 1
+    assert 100.0 not in x_out["val"].dropna().tolist()
+    assert x_out.index.equals(y_out.index)
+
+
 def test_zscore_keeps_nan_rows_and_skips_constant_col() -> None:
     # Regression test: legacy zscore dropped every row when a column was constant or had NaN.
     x = pd.DataFrame(

@@ -22,7 +22,8 @@ def apply_iqr(
 ) -> tuple[pd.DataFrame, pd.Series]:
     """Filter ``x_train`` rows outside ``[Q1 - 1.5*IQR, Q3 + 1.5*IQR]`` and align ``y_train``.
 
-    If a column would remove all remaining rows, that column is skipped with a warning.
+    NaN positions are kept (consistent with ``apply_zscore``). If a column would
+    remove all remaining rows, that column is skipped with a warning.
     """
     x_out = x_train.copy()
     for col in dict.fromkeys(cols):
@@ -42,7 +43,7 @@ def apply_iqr(
         iqr = q3 - q1
         low = q1 - 1.5 * iqr
         high = q3 + 1.5 * iqr
-        mask = (x_out[col] >= low) & (x_out[col] <= high)
+        mask = x_out[col].isna() | ((x_out[col] >= low) & (x_out[col] <= high))
         if not bool(mask.any()):
             warnings.append(
                 f"IQR outlier filter '{col}': would remove all rows; skipped"
