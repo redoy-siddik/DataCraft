@@ -1,0 +1,92 @@
+"""Tests for static web assets, HTML CSP, offline purity, and demo dataset endpoints."""
+
+from __future__ import annotations
+
+import hashlib
+import re
+from pathlib import Path
+
+from datacraft.server.app import APP_CSP
+from datacraft.server.routers.demos import DEMO_DATA_DIR
+from datacraft.server.routers.reports import REPORT_CSP
+
+from .conftest import CsrfClient
+
+
+def test_static_web_assets_and_html_csp(app_client: CsrfClient) -> None:
+    index = app_client.get("/")
+    assert index.status_code == 200
+    assert "text/html" in index.headers["content-type"]
+    assert index.headers["content-security-policy"] == APP_CSP
+    assert index.headers["x-content-type-options"] == "nosniff"
+    assert "DataCraft" in index.text
+    assert "/assets/js/main.js" in index.text
+
+    for asset in (
+        "/assets/css/tokens.css",
+        "/assets/css/base.css",
+        "/assets/css/layout.css",
+        "/assets/css/components.css",
+        "/assets/css/wizard.css",
+        "/assets/js/main.js",
+        "/assets/js/api.js",
+        "/assets/js/views/wizard.js",
+        "/branding/logo.jpg",
+    ):
+        resp = app_client.get(asset)
+        assert resp.status_code == 200, f"Asset failed: {asset}"
+
+
+def test_web_bundle_has_zero_cdn_or_inline_scripts() -> None:
+    web_root = Path(__file__).resolve().parents[2] / "web"
+    external_url_re = re.compile(r"https?://", re.IGNORECASE)
+    inline_script_re = re.compile(r"<script(?![^>]*\bsrc=)[^>]*>", re.IGNORECASE)
+
+    for path in web_root.rglob("*"):
+        if path.suffix not in {".html", ".css", ".js"}:
+            continue
+        content = path.read_text(encoding="utf-8")
+        assert not external_url_re.search(content), f"External URL found in {path}"
+        if path.suffix == ".html":
+            assert not inline_script_re.search(content), f"Inline script found in {path}"
+
+
+def test_report_keeps_sandbox_csp_not_app_csp(app_client: CsrfClient) -> None:
+    assert app_client.register("cspuser").status_code == 201
+    demo_ds = app_client.post("/api/datasets/demo", json={"demo_id": "house_prices"}).json()
+    prof = app_client.post(f"/api/datasets/{demo_ds['id']}/profile")
+    assert prof.status_code == 202
+    job = app_client.get(f"/api/jobs/{prof.json()['job_id']}").json()
+    assert job["status"] == "completed"
+
+    report = app_client.get(f"/api/reports/{job['report_id']}")
+    assert report.status_code == 200
+    assert report.headers["content-security-policy"] == REPORT_CSP
+    assert "allow-same-origin" not in report.headers["content-security-policy"]
+
+
+def test_demos_list_and_import_flow(app_client: CsrfClient) -> None:
+    listing = app_client.get("/api/demos")
+    assert listing.status_code == 200
+    items = listing.json()["items"]
+    ids = {item["id"] for item in items}
+    assert ids == {"student_performance", "house_prices", "telecom_churn"}
+    assert all(item["teaching_dataset"] is True for item in items)
+    assert all(item["rows"] >= 150 for item in items)
+
+    assert app_client.register("demouser").status_code == 201
+
+    imported = app_client.post("/api/datasets/demo", json={"demo_id": "student_performance"})
+    assert imported.status_code == 201
+    ds = imported.json()
+    bundled_bytes = (DEMO_DATA_DIR / "student_performance.csv").read_bytes()
+    assert ds["sha256"] == hashlib.sha256(bundled_bytes).hexdigest()
+    assert ds["size_bytes"] == len(bundled_bytes)
+
+    info = app_client.get(f"/api/datasets/{ds['id']}/info")
+    assert info.status_code == 200
+    assert info.json()["row_count"] >= 200
+    assert info.json()["has_missing"] is True
+
+    missing = app_client.post("/api/datasets/demo", json={"demo_id": "does_not_exist"})
+    assert missing.status_code == 404

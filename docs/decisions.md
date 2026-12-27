@@ -104,3 +104,23 @@ the Phase 1 engine intentionally applies these 11 fixes:
 6. **Future profiling migration candidate**: `ydata-profiling` emits a deprecation
    warning recommending `fg-data-profiling`; evaluating `fg-data-profiling` is
    deferred to a future maintenance cycle so v1 dependencies stay frozen.
+
+## Phase 3 UI & Educational Layer Decisions
+
+1. **No-build-step vanilla ES modules + hand-written CSS**: Zero Node.js/bundler
+   toolchain, zero CDN links, and system font stack keep the app completely offline
+   and trivial to bundle inside PyInstaller in Phase 4.
+2. **Hash-based client routing (`#/...`)**: Eliminates SPA fallback routing complexity
+   on FastAPI and pairs cleanly with `pywebview` local URLs. A central cleanup hook
+   cancels active job-polling timers on every route change.
+3. **Strict offline CSP on app HTML**: `HTMLCSPMiddleware` enforces
+   `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'`
+   without overwriting the stricter sandbox CSP on `/api/reports/{id}`.
+4. **Bundled synthetic teaching datasets (`src/datacraft/demo_data/`)**: Three
+   synthetic CSVs (`student_performance.csv`, `house_prices.csv`, `telecom_churn.csv`)
+   are packaged offline and copied per user on import so students can practice every
+   wizard step immediately without external downloads.
+5. **Educational layer (v1)**: Every wizard step includes a collapsible "Why this
+   matters" card, Run Details pairs engine warning strings with plain-language
+   explanations, `#/learn` hosts 9 concise articles + glossary, and demo datasets are
+   explicitly labeled "Teaching dataset".

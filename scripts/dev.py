@@ -11,13 +11,13 @@ import uvicorn
 
 
 def main() -> None:
-    """Run the DataCraft FastAPI app on 127.0.0.1:8765 and open ``/docs``."""
+    """Run the DataCraft FastAPI app on 127.0.0.1:8765 and open the web UI."""
     os.environ.setdefault(
         "DATACRAFT_HOME",
         str(Path(__file__).resolve().parent.parent / ".datacraft-dev"),
     )
     port = int(os.environ.get("DATACRAFT_PORT", "8765"))
-    url = f"http://127.0.0.1:{port}/docs"
+    url = f"http://127.0.0.1:{port}/"
     timer = threading.Timer(1.0, webbrowser.open, args=(url,))
     timer.daemon = True
     timer.start()
