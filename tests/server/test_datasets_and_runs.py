@@ -190,3 +190,94 @@ def test_summary_labels_rfe_and_pso_correctly() -> None:
         feature_selection=FeatureSelectionConfig(enabled=True, method="standard"),
     )
     assert "Standard PSO" in summarize_config(std_cfg)
+
+
+def test_delete_run_rejects_queued_or_running(
+    app_client: CsrfClient,
+    fixtures_dir: Path,
+) -> None:
+    from datacraft.server.db import connect
+
+    assert app_client.register("guarduser").status_code == 201
+    ds_id = app_client.upload_csv(fixtures_dir / "regression.csv").json()["id"]
+    db_path = app_client.raw.app.state.paths.db_path
+    conn = connect(db_path)
+    try:
+        uid = conn.execute("SELECT id FROM users WHERE username = 'guarduser';").fetchone()["id"]
+        run_id = conn.execute(
+            """
+            INSERT INTO runs (dataset_id, user_id, config_json, status)
+            VALUES (?, ?, '{}', 'running');
+            """,
+            (ds_id, uid),
+        ).lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+
+    resp = app_client.delete(f"/api/runs/{run_id}")
+    assert resp.status_code == 409
+    assert resp.json()["error"]["code"] == "run_in_progress"
+
+
+def test_delete_run_refuses_to_rmtree_outside_runs_root(
+    app_client: CsrfClient,
+    fixtures_dir: Path,
+    tmp_path: Path,
+) -> None:
+    from datacraft.server.db import connect
+
+    assert app_client.register("safeuser").status_code == 201
+    ds_id = app_client.upload_csv(fixtures_dir / "regression.csv").json()["id"]
+    outside_dir = tmp_path / "should_survive"
+    outside_dir.mkdir(parents=True, exist_ok=True)
+    sentinel = outside_dir / "keep.txt"
+    sentinel.write_text("safe", encoding="utf-8")
+
+    db_path = app_client.raw.app.state.paths.db_path
+    conn = connect(db_path)
+    try:
+        uid = conn.execute("SELECT id FROM users WHERE username = 'safeuser';").fetchone()["id"]
+        run_id = conn.execute(
+            """
+            INSERT INTO runs (dataset_id, user_id, config_json, status, output_dir)
+            VALUES (?, ?, '{}', 'completed', ?);
+            """,
+            (ds_id, uid, str(outside_dir)),
+        ).lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+
+    resp = app_client.delete(f"/api/runs/{run_id}")
+    assert resp.status_code == 200
+    assert sentinel.exists()
+
+
+def test_atomic_job_claim_skips_already_running_job(app_client: CsrfClient) -> None:
+    from datacraft.server.db import connect
+
+    assert app_client.register("claimuser").status_code == 201
+    db_path = app_client.raw.app.state.paths.db_path
+    conn = connect(db_path)
+    try:
+        uid = conn.execute("SELECT id FROM users WHERE username = 'claimuser';").fetchone()["id"]
+        job_id = conn.execute(
+            """
+            INSERT INTO jobs (user_id, kind, status, payload_json)
+            VALUES (?, 'profile_raw', 'running', '{}');
+            """,
+            (uid,),
+        ).lastrowid
+        conn.commit()
+    finally:
+        conn.close()
+
+    # Calling _execute_job on an already-claimed running job must be a no-op.
+    app_client.raw.app.state.worker._execute_job(job_id)
+    check = connect(db_path)
+    try:
+        row = check.execute("SELECT status FROM jobs WHERE id = ?;", (job_id,)).fetchone()
+        assert row["status"] == "running"
+    finally:
+        check.close()

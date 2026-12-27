@@ -199,11 +199,23 @@ def get_run(run_id: int, user: CurrentUser, conn: DbConn) -> dict[str, Any]:
 
 
 @router.delete("/{run_id}")
-def delete_run(run_id: int, user: CurrentUser, conn: DbConn) -> dict[str, str]:
-    """Delete an owned run and remove its output directory on disk."""
+def delete_run(
+    run_id: int,
+    request: Request,
+    user: CurrentUser,
+    conn: DbConn,
+) -> dict[str, str]:
+    """Delete an owned completed/failed run and safely remove its output directory."""
     user_id = int(user["id"])
     row = _get_owned_run(conn, run_id, user_id)
+    if str(row["status"]) in ("queued", "running"):
+        raise ApiError(
+            409,
+            "run_in_progress",
+            "Cannot delete a run while it is queued or running",
+        )
     output_dir = Path(str(row["output_dir"])) if row["output_dir"] else None
+    runs_root: Path = request.app.state.paths.runs.resolve()
 
     conn.execute("DELETE FROM runs WHERE id = ? AND user_id = ?;", (run_id, user_id))
     log_event(
@@ -217,7 +229,9 @@ def delete_run(run_id: int, user: CurrentUser, conn: DbConn) -> dict[str, str]:
     conn.commit()
 
     if output_dir is not None:
-        shutil.rmtree(output_dir, ignore_errors=True)
+        resolved_out = output_dir.resolve()
+        if resolved_out != runs_root and resolved_out.is_relative_to(runs_root):
+            shutil.rmtree(resolved_out, ignore_errors=True)
     return {"status": "deleted"}
 
 

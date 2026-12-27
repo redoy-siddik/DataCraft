@@ -114,3 +114,12 @@ def test_csrf_enforced_on_mutating_endpoints() -> None:
             json={"username": "charlie", "password": "password123"},
         )
         assert bad.status_code == 403
+
+        # Non-ASCII CSRF header must yield 403 (never 500 TypeError from compare_digest).
+        non_ascii = raw.post(
+            "/api/auth/register",
+            headers=[(b"X-CSRF-Token", b"t\xf6k\xe9n-non-ascii")],
+            json={"username": "charlie", "password": "password123"},
+        )
+        assert non_ascii.status_code == 403
+        assert non_ascii.json()["error"]["code"] == "csrf_failed"

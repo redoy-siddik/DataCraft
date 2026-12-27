@@ -109,7 +109,10 @@ class CSRFMiddleware(BaseHTTPMiddleware):
             if (
                 not cookie_token
                 or not header_token
-                or not hmac.compare_digest(cookie_token, header_token)
+                or not hmac.compare_digest(
+                    cookie_token.encode("utf-8"),
+                    header_token.encode("utf-8"),
+                )
             ):
                 resp = error_response(
                     403,

@@ -103,20 +103,23 @@ class JobWorker:
             payload = json.loads(job_row["payload_json"] or "{}")
             run_id = int(job_row["run_id"]) if job_row["run_id"] is not None else None
 
-            conn.execute(
+            claim_cur = conn.execute(
                 """
                 UPDATE jobs
                 SET status = 'running', started_at = datetime('now')
-                WHERE id = ?;
+                WHERE id = ? AND status = 'queued';
                 """,
                 (job_id,),
             )
+            if claim_cur.rowcount == 0:
+                conn.rollback()
+                return
             if kind == "pipeline" and run_id is not None:
                 conn.execute(
                     """
                     UPDATE runs
                     SET status = 'running', started_at = datetime('now')
-                    WHERE id = ?;
+                    WHERE id = ? AND status = 'queued';
                     """,
                     (run_id,),
                 )
