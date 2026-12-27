@@ -124,3 +124,26 @@ the Phase 1 engine intentionally applies these 11 fixes:
    matters" card, Run Details pairs engine warning strings with plain-language
    explanations, `#/learn` hosts 9 concise articles + glossary, and demo datasets are
    explicitly labeled "Teaching dataset".
+
+## Phase 4 Desktop Shell & Packaging Decisions
+
+1. **pywebview (Edge WebView2) + localhost FastAPI**: Native lightweight Windows
+   window without shipping a 150+ MB Electron/Chromium runtime; uses Windows' built-in
+   Evergreen WebView2 (with optional silent offline redistributable fallback in Inno).
+2. **One-folder PyInstaller (`COLLECT`)**: Much faster startup and cleaner antivirus
+   behavior than `--onefile` (no temp-dir re-extraction of numpy/scipy/pyarrow on
+   every launch).
+3. **Per-user Inno Setup (`PrivilegesRequired=lowest`)**: Installs into
+   `{localappdata}\Programs\DataCraft` with no admin rights required, matching AI lab
+   PCs. User data stays in `%LOCALAPPDATA%\DataCraft` and is preserved on uninstall
+   by default.
+4. **`JOBLIB_MULTIPROCESSING=0` + `multiprocessing.freeze_support()`**: In frozen
+   PyInstaller builds, `scikit-learn`'s `n_jobs=-1` uses `joblib`/`loky` which
+   respawns `sys.executable` (relaunching the GUI app!). Forcing threading mode
+   prevents fork-bombs while RandomForest C code still releases the GIL.
+5. **Persistent WebView2 storage (`storage_path=<data root>/webview`)**: Runs with
+   `private_mode=False` so signed session cookies and `localStorage` theme/wizard
+   drafts survive app restarts.
+6. **Frozen-safe resource helper (`src/datacraft/resources.py`)**: Resolves `web/`,
+   `branding/`, `schema.sql`, and `demo_data/` via `sys._MEIPASS` when frozen and
+   repository root in dev mode.

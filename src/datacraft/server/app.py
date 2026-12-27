@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
 
 from fastapi import FastAPI, Request, Response
 from fastapi.responses import FileResponse
@@ -13,6 +12,7 @@ from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 
 from datacraft import __version__
+from datacraft.resources import get_branding_dir, get_web_dir
 from datacraft.server.auth import router as auth_router
 from datacraft.server.db import connect, recover_interrupted_work
 from datacraft.server.errors import register_exception_handlers
@@ -33,10 +33,6 @@ APP_CSP = (
     "img-src 'self' data:; "
     "connect-src 'self'"
 )
-
-
-def _repo_root() -> Path:
-    return Path(__file__).resolve().parents[3]
 
 
 class HTMLCSPMiddleware(BaseHTTPMiddleware):
@@ -115,10 +111,9 @@ def create_app(worker_mode: WorkerMode = "threaded") -> FastAPI:
     app.include_router(reports_router)
     app.include_router(jobs_router)
 
-    root = _repo_root()
-    web_dir = root / "web"
+    web_dir = get_web_dir()
     assets_dir = web_dir / "assets"
-    branding_dir = root / "branding"
+    branding_dir = get_branding_dir()
     index_html = web_dir / "index.html"
 
     @app.get("/", include_in_schema=False)

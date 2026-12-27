@@ -12,6 +12,8 @@ __pycache__/
 *.egg-info/
 dist/
 build/
+packaging/output/
+packaging/redist/*.exe
 
 # Tool caches
 .pytest_cache/

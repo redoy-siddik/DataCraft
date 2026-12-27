@@ -9,8 +9,9 @@ from pathlib import Path
 from fastapi import Request
 
 from datacraft.paths import ensure_dirs
+from datacraft.resources import get_schema_sql_path
 
-SCHEMA_PATH = Path(__file__).with_name("schema.sql")
+SCHEMA_PATH = get_schema_sql_path()
 INTERRUPTED_MESSAGE = "Interrupted by app restart"
 
 

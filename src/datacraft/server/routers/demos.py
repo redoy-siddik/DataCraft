@@ -11,6 +11,7 @@ from uuid import uuid4
 from fastapi import APIRouter, Request
 from pydantic import BaseModel
 
+from datacraft.resources import get_demo_data_dir
 from datacraft.server.auth import CurrentUser, DbConn
 from datacraft.server.db import log_event
 from datacraft.server.errors import ApiError
@@ -18,7 +19,7 @@ from datacraft.server.routers.datasets import _get_owned_dataset, _serialize_dat
 
 router = APIRouter(tags=["demos"])
 
-DEMO_DATA_DIR = Path(__file__).resolve().parent.parent.parent / "demo_data"
+DEMO_DATA_DIR = get_demo_data_dir()
 
 DEMO_CATALOG: dict[str, dict[str, Any]] = {
     "student_performance": {
