@@ -77,3 +77,30 @@ the Phase 1 engine intentionally applies these 11 fixes:
     `apply_iqr` keeps NaN rows (`x[col].isna() | bounds`) consistently with
     `apply_zscore`, and `fitness_score` runs `cross_val_score(..., n_jobs=1)` since
     the inner `RandomForest` already uses `n_jobs=-1`.
+
+## Phase 2 Server & Security Decisions
+
+1. **In-process single-worker job queue (`server/jobs.py`)**: A single daemon thread
+   draining `queue.Queue` executes pipeline and profiling jobs sequentially without
+   holding SQLite transactions across engine work (avoiding lock contention and
+   external broker complexity for a desktop app). `create_app(worker_mode="inline")`
+   runs jobs synchronously for deterministic tests. Startup recovery marks stuck
+   `queued`/`running` jobs and runs as `failed` (`"Interrupted by app restart"`).
+2. **Signed session cookies + server-side `session_id` rotation**: `datacraft_session`
+   uses `itsdangerous.URLSafeTimedSerializer` (7-day `max_age`, `HttpOnly`,
+   `SameSite=Lax`). Every login and password change writes a fresh UUID `session_id`
+   to `users.session_id`; logout clears it. Auth requires cookie `sid == DB sid`,
+   so revocation and rotation take effect immediately.
+3. **CSRF double-submit protection**: Middleware sets `datacraft_csrf` (non-HttpOnly,
+   `SameSite=Lax`) when absent and enforces a matching `X-CSRF-Token` header on all
+   `POST`/`PUT`/`PATCH`/`DELETE` requests except `/api/health`.
+4. **CSP-sandboxed profiling reports**: `GET /api/reports/{id}` serves HTML with
+   `Content-Security-Policy: sandbox allow-scripts allow-popups` (intentionally
+   omitting `allow-same-origin` so interactive report JS cannot access our origin or
+   cookies) and `X-Content-Type-Options: nosniff`.
+5. **`setuptools>=69,<81` pin**: `ydata-profiling` 4.x imports `pkg_resources`, which
+   is absent in clean Python 3.12 virtualenvs without `setuptools` and was removed in
+   `setuptools>=82`.
+6. **Future profiling migration candidate**: `ydata-profiling` emits a deprecation
+   warning recommending `fg-data-profiling`; evaluating `fg-data-profiling` is
+   deferred to a future maintenance cycle so v1 dependencies stay frozen.
