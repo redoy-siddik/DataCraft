@@ -1,0 +1,27 @@
+# Python virtual environments
+.venv/
+venv/
+
+# Legacy reference files (read-only local copy)
+legacy/
+
+# Python cache & packaging artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Tool caches
+.pytest_cache/
+.ruff_cache/
+
+# Local dev runtime data
+.datacraft-dev/
+*.db
+*.db-wal
+*.db-shm
+
+# Keep dependency lock files tracked
+!*.lock

@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "datacraft"
+version = "0.1.0"
+description = "DataCraft — by Mission-Zero: offline tabular preprocessing workbench"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi",
+    "uvicorn",
+    "pydantic>=2.7",
+    "argon2-cffi",
+    "itsdangerous",
+    "python-multipart",
+    "platformdirs",
+    "numpy>=2.0,<2.3",
+    "pandas>=2.2,<3",
+    "scipy",
+    "scikit-learn>=1.5",
+    "ydata-profiling>=4.6,<5",
+    "openpyxl",
+    "pyarrow",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "ruff",
+    "httpx",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+datacraft = ["server/schema.sql"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "N", "W"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
