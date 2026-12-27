@@ -1,41 +1,87 @@
-"""Per-run reproducibility manifest (Phase 1 skeleton)."""
+"""Per-run reproducibility manifest construction and persistence."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import importlib.metadata
+import json
+import platform
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
+
+from datacraft import __version__
+from datacraft.engine.config import PipelineConfig
+from datacraft.engine.io import sha256_file
+from datacraft.engine.task import TaskType
+
+_TRACKED_PACKAGES = ("numpy", "pandas", "scipy", "scikit-learn", "ydata-profiling")
 
 
-@dataclass(frozen=True)
-class RunManifest:
-    """Metadata recorded alongside every completed pipeline run.
-
-    Captures tool/library versions, input dataset SHA-256, train/test row counts,
-    selected feature names, and collected warnings.
-    """
-
-    datacraft_version: str
-    library_versions: dict[str, str]
-    dataset_sha256: str
-    task_type: str
-    train_rows: int
-    test_rows: int
-    features: list[str] = field(default_factory=list)
-    warnings: list[str] = field(default_factory=list)
+def _package_version(dist_name: str) -> str:
+    try:
+        return importlib.metadata.version(dist_name)
+    except importlib.metadata.PackageNotFoundError:
+        return "not-installed"
 
 
 def build_manifest(
+    *,
     dataset_path: Path,
-    task_type: str,
+    config: PipelineConfig,
+    detected_task: TaskType,
+    stratify_applied: bool,
+    initial_rows: int,
+    after_quality_rows: int,
     train_rows: int,
     test_rows: int,
-    features: list[str],
+    selected_features: list[str],
+    feature_selection: dict[str, Any] | None,
+    log_shifts: dict[str, Any],
+    winsor_limits: dict[str, tuple[float, float]],
+    target_metadata: dict[str, Any],
     warnings: list[str],
-) -> RunManifest:
-    """Construct a ``RunManifest`` populated with versions, hash, and summary stats."""
-    raise NotImplementedError("Phase 1: build_manifest is not implemented yet")
+    duration_seconds: float,
+) -> dict[str, Any]:
+    """Construct a JSON-serializable reproducibility manifest for a pipeline run."""
+    target = Path(dataset_path)
+    library_versions = {pkg: _package_version(pkg) for pkg in _TRACKED_PACKAGES}
+    winsor_json = {
+        col: {"lower": float(bounds[0]), "upper": float(bounds[1])}
+        for col, bounds in winsor_limits.items()
+    }
+
+    return {
+        "datacraft_version": __version__,
+        "python_version": platform.python_version(),
+        "library_versions": library_versions,
+        "dataset_filename": target.name,
+        "dataset_sha256": sha256_file(target),
+        "config": json.loads(config.canonical_json()),
+        "detected_task": detected_task,
+        "stratify_applied": bool(stratify_applied),
+        "rows": {
+            "initial": int(initial_rows),
+            "after_quality": int(after_quality_rows),
+            "train": int(train_rows),
+            "test": int(test_rows),
+        },
+        "selected_features": list(selected_features),
+        "feature_selection": feature_selection,
+        "log_shifts": log_shifts,
+        "winsor_limits": winsor_json,
+        "target_metadata": target_metadata,
+        "warnings": list(warnings),
+        "created_at": datetime.now(UTC).isoformat(),
+        "duration_seconds": round(float(duration_seconds), 4),
+    }
 
 
-def write_manifest(manifest: RunManifest, output_path: Path) -> Path:
-    """Persist ``manifest`` as canonical JSON to ``output_path``."""
-    raise NotImplementedError("Phase 1: write_manifest is not implemented yet")
+def write_manifest(manifest: dict[str, Any], output_path: Path) -> Path:
+    """Persist ``manifest`` as formatted JSON with sorted keys."""
+    target = Path(output_path)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(
+        json.dumps(manifest, sort_keys=True, indent=2, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return target

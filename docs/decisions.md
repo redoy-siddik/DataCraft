@@ -26,3 +26,50 @@ These decisions are locked for v1 and should not be revisited without an explici
 10. **Dependency lockfile**: `uv` was not installed in the Phase 0 environment, so
     dependencies are locked in `requirements.lock` via `pip freeze --exclude-editable`
     (tracked in git).
+
+## Phase 1 Intentional Behavior Changes vs Legacy
+
+Where `legacy/process.py` contained leakage, silent failures, or inconsistent behavior,
+the Phase 1 engine intentionally applies these 11 fixes:
+
+1. **Train-fit log transform (`scaling.py`, `target.py`)**: Computes one shift
+   `max(0.0, 1.0 - train_min)` strictly on the training split and applies natural
+   `log(x + shift)` to both splits, clipping test values below `train_min` up to
+   `train_min` with a warning (legacy computed `min()` separately on test).
+2. **Winsorize both splits with train limits (`outliers.py`)**: Fits 5th/95th
+   percentile bounds strictly on `X_train` and clips both `X_train` and `X_test`
+   (legacy clipped train only).
+3. **Z-score constant/NaN guards (`outliers.py`)**: Skips all-NaN and constant
+   (`std == 0` / `nunique <= 1`) columns with a warning, preserves NaN rows instead
+   of dropping them, and skips any column that would remove all rows (legacy dropped
+   all rows on constant or NaN-containing columns).
+4. **Explicit `<MISSING>` sentinel (`encoding.py`, `target.py`)**: Replaces NaN with
+   `"<MISSING>"` before casting to `str` for label encoding so missing values are
+   never silently stringified as `"nan"`; unseen test categories still map to `-1`
+   with a warning.
+5. **Stratification policy (`pipeline.py`)**: Applies `stratify=y` only when
+   `config.stratify` is enabled, the task is classification, `y` has no NaNs, every
+   class has >= 2 rows, and both splits can hold all classes; regression + `stratify`
+   emits a warning and proceeds unstratified (legacy never passed `stratify=`).
+6. **Task detection (`task.py`)**: Non-numeric or boolean targets are classification;
+   numeric targets are classification only when all non-null values are finite and
+   integer-valued AND `nunique() <= 20`, otherwise regression (replaces legacy
+   `nunique() <= 20` alone).
+7. **PSO/RFE `fillna(0)` scoring (`selection/pso.py`, `selection/rfe.py`)**: Scores on
+   an internal `X.fillna(0)` copy with a single warning when NaNs are present rather
+   than silently returning `-1.0`.
+8. **Post-encoding `target_count` auto-clamp (`selection/__init__.py`)**: Clamps
+   `feature_selection.target_count` to the actual post-encoding feature count with a
+   warning (fixes the legacy UI/backend mismatch).
+9. **Final ML-readiness gate (`pipeline.py`)**: Fails with an actionable `ValueError`
+   listing offending columns if any `NaN` or `inf` remains in `X_train`, `X_test`,
+   `y_train`, or `y_test`.
+10. **Legacy `.xls` rejection (`io.py`)**: Raises
+    `ValueError("Legacy .xls is not supported; convert to .xlsx")`; v1 supports `csv`,
+    `json`, `xlsx`, `txt`, and `parquet`.
+11. **Reproducible `separated.zip` + `manifest.json` (`pipeline.py`, `manifest.py`)**:
+    Writes fixed `ZipInfo` timestamps `(1980, 1, 1, 0, 0, 0)` with `ZIP_DEFLATED` and
+    records a sorted-key `manifest.json` containing versions, input SHA-256, canonical
+    config, task, stratification flag, row counts, selected features, log shifts,
+    winsor limits, target metadata, all warnings (config + runtime), UTC timestamp,
+    and duration.

@@ -82,4 +82,40 @@ def fixtures_dir(tmp_path: Path) -> Path:
         encoding="utf-8",
     )
 
+    # Negative and zero values for log-shift testing.
+    (data_dir / "negative_values.csv").write_text(
+        "\n".join(
+            [
+                "x,z,y",
+                "-10.0,0.0,-2.0",
+                "-5.0,1.0,0.0",
+                "0.0,2.0,3.0",
+                "4.0,3.0,7.0",
+                "8.0,4.0,12.0",
+                "-20.0,-1.0,-5.0",
+                "2.0,5.0,9.0",
+                "6.0,6.0,11.0",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    # Heavy NaNs for final ML-readiness gate rejection test.
+    (data_dir / "nan_heavy.csv").write_text(
+        "\n".join(
+            [
+                "a,b,target",
+                "1.0,,0",
+                ",2.0,1",
+                "3.0,,0",
+                ",4.0,1",
+                "5.0,5.0,0",
+                "6.0,6.0,1",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
     return data_dir
