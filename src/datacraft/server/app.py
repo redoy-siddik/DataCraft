@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import hashlib
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -35,8 +37,17 @@ APP_CSP = (
 )
 
 
+_HTML_ASSET_RE = re.compile(
+    r'((?:href|src)="/assets/[^"?]+\.(?:css|js))(")',
+    re.IGNORECASE,
+)
+_JS_IMPORT_RE = re.compile(
+    r'(from\s+["\'])(\.{1,2}/[^"\'?]+\.js)(["\'])',
+)
+
+
 class HTMLCSPMiddleware(BaseHTTPMiddleware):
-    """Apply strict offline Content-Security-Policy to app HTML responses."""
+    """Apply strict offline CSP and cache policy headers to HTML and static assets."""
 
     async def dispatch(
         self,
@@ -45,12 +56,13 @@ class HTMLCSPMiddleware(BaseHTTPMiddleware):
     ) -> Response:
         response = await call_next(request)
         content_type = response.headers.get("content-type", "")
-        if (
-            "text/html" in content_type
-            and "content-security-policy" not in response.headers
-        ):
-            response.headers["Content-Security-Policy"] = APP_CSP
-            response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        if "text/html" in content_type:
+            if "content-security-policy" not in response.headers:
+                response.headers["Content-Security-Policy"] = APP_CSP
+                response.headers.setdefault("X-Content-Type-Options", "nosniff")
+            response.headers["Cache-Control"] = "no-store"
+        elif request.url.path.startswith("/assets/"):
+            response.headers["Cache-Control"] = "no-cache"
         return response
 
 
@@ -113,12 +125,38 @@ def create_app(worker_mode: WorkerMode = "threaded") -> FastAPI:
 
     web_dir = get_web_dir()
     assets_dir = web_dir / "assets"
+    js_dir = (assets_dir / "js").resolve()
     branding_dir = get_branding_dir()
     index_html = web_dir / "index.html"
 
     @app.get("/", include_in_schema=False)
-    def serve_index() -> FileResponse:
-        return FileResponse(index_html, media_type="text/html")
+    def serve_index() -> HTMLResponse:
+        raw_html = index_html.read_text(encoding="utf-8")
+        busted = _HTML_ASSET_RE.sub(rf"\1?v={__version__}\2", raw_html)
+        return HTMLResponse(
+            content=busted,
+            headers={"Cache-Control": "no-store"},
+        )
+
+    @app.get("/assets/js/{js_path:path}", include_in_schema=False)
+    def serve_js_module(js_path: str, request: Request) -> Response:
+        candidate = (js_dir / js_path).resolve()
+        if not candidate.is_relative_to(js_dir) or not candidate.is_file():
+            return Response(status_code=404)
+        raw_js = candidate.read_text(encoding="utf-8")
+        busted = _JS_IMPORT_RE.sub(rf"\1\2?v={__version__}\3", raw_js)
+        body = busted.encode("utf-8")
+        etag = f'"{hashlib.md5(body, usedforsecurity=False).hexdigest()}"'
+        if request.headers.get("if-none-match") == etag:
+            return Response(
+                status_code=304,
+                headers={"ETag": etag, "Cache-Control": "no-cache"},
+            )
+        return Response(
+            content=body,
+            media_type="text/javascript; charset=utf-8",
+            headers={"ETag": etag, "Cache-Control": "no-cache"},
+        )
 
     if assets_dir.is_dir():
         app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="assets")

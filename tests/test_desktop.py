@@ -145,5 +145,5 @@ def test_desktop_api_save_file_and_pick_folder(tmp_path: Path) -> None:
     assert api.pick_folder() == str(folder_target)
 
 
-def test_version_bumped_to_0_1_1() -> None:
-    assert __version__ == "0.1.1"
+def test_version_bumped_to_0_1_2() -> None:
+    assert __version__ == "0.1.2"

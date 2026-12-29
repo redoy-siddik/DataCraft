@@ -6,6 +6,7 @@ import hashlib
 import re
 from pathlib import Path
 
+from datacraft import __version__
 from datacraft.server.app import APP_CSP
 from datacraft.server.routers.demos import DEMO_DATA_DIR
 from datacraft.server.routers.reports import REPORT_CSP
@@ -19,8 +20,13 @@ def test_static_web_assets_and_html_csp(app_client: CsrfClient) -> None:
     assert "text/html" in index.headers["content-type"]
     assert index.headers["content-security-policy"] == APP_CSP
     assert index.headers["x-content-type-options"] == "nosniff"
+    assert index.headers["cache-control"] == "no-store"
     assert "DataCraft" in index.text
-    assert "/assets/js/main.js" in index.text
+    assert f"/assets/js/main.js?v={__version__}" in index.text
+    assert f"/assets/css/tokens.css?v={__version__}" in index.text
+    # Every CSS/JS reference in served index.html must carry ?v=<version>.
+    for match in re.finditer(r'(?:href|src)="(/assets/[^"]+\.(?:css|js)[^"]*)"', index.text):
+        assert f"?v={__version__}" in match.group(1), f"Unbusted asset ref: {match.group(1)}"
 
     for asset in (
         "/assets/css/tokens.css",
@@ -38,6 +44,22 @@ def test_static_web_assets_and_html_csp(app_client: CsrfClient) -> None:
     ):
         resp = app_client.get(asset)
         assert resp.status_code == 200, f"Asset failed: {asset}"
+        if asset.startswith("/assets/"):
+            assert resp.headers["cache-control"] == "no-cache"
+            assert "etag" in resp.headers
+
+    # ES module imports inside served JS also carry ?v=<version> to defeat stale WebView2 caches.
+    main_js = app_client.get("/assets/js/main.js")
+    assert f'./views/wizard.js?v={__version__}' in main_js.text
+    not_mod = app_client.get(
+        "/assets/js/main.js",
+        headers={"If-None-Match": main_js.headers["etag"]},
+    )
+    assert not_mod.status_code == 304
+
+    # Served wizard.js carries the split numeric input marker.
+    wizard_js = app_client.get("/assets/js/views/wizard.js")
+    assert 'id="split-num"' in wizard_js.text
 
 
 def test_web_bundle_has_zero_cdn_or_inline_scripts() -> None:
@@ -115,3 +137,24 @@ def test_review_summary_module_exports_pure_builder() -> None:
         assert section_title in review_js
     # Never uses raw template insertion without escapeFn.
     assert "escapeFn(" in review_js
+
+
+def test_installer_iss_forces_overwrite_with_ignoreversion() -> None:
+    iss_path = Path(__file__).resolve().parents[2] / "packaging" / "installer.iss"
+    iss_text = iss_path.read_text(encoding="utf-8")
+    in_files = False
+    file_lines: list[str] = []
+    for raw_line in iss_text.splitlines():
+        line = raw_line.strip()
+        if line.startswith("[") and line.endswith("]"):
+            in_files = line.lower() == "[files]"
+            continue
+        if in_files and line.startswith("Source:"):
+            file_lines.append(line)
+
+    assert len(file_lines) >= 1
+    for line in file_lines:
+        assert "ignoreversion" in line, f"Missing ignoreversion flag on: {line}"
+    app_line = next(line for line in file_lines if r"dist\DataCraft\*" in line)
+    assert "recursesubdirs" in app_line
+    assert "createallsubdirs" in app_line

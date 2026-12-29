@@ -167,3 +167,26 @@ the Phase 1 engine intentionally applies these 11 fixes:
 3. **In-app sandboxed report viewer (`#/reports/{id}`)**: Replaces `window.open`
    with an in-app route embedding `/api/reports/{id}` inside a full-height `<iframe>`
    protected by the server's `sandbox allow-scripts allow-popups` CSP header.
+
+## Phase 4.2 Upgrade Integrity Diagnosis & Fixes (v0.1.2)
+
+- **Diagnosis (`0.1.0` → `0.1.1` in-place upgrade showed old frontend)**:
+  - Checked HKCU uninstall key (`InstallLocation=D:\DataCraft\`, `DisplayVersion=0.1.1`).
+  - SHA-256 comparison of `D:\DataCraft\_internal\web\...` vs `dist\DataCraft\_internal\web\...`
+    showed **100% match** on all 5 checked files (`index.html`: `69A32A52E30A`,
+    `main.js`: `36EEFBA64B4E`, `wizard.js`: `B388C6A87423`, `datasets.js`: `9835D52B3539`,
+    `run_detail.js`: `3AE13D7E734B`), confirming `installer.iss`'s `ignoreversion` flag had
+    already overwritten disk files correctly.
+  - Response header inspection showed **`Cache-Control: None`** on `/`, `/assets/css/*`,
+    and `/assets/js/*`. Consequently, WebView2's persistent HTTP cache under
+    `%LOCALAPPDATA%\DataCraft\webview\EBWebView` served stale heuristic-cached `0.1.0`
+    HTML/JS/CSS assets.
+- **Fixes**:
+  1. `packaging/installer.iss`: All `[Files]` entries explicitly include `ignoreversion`
+     (protected by unit test).
+  2. `server/app.py`: HTML responses emit `Cache-Control: no-store`; `/assets/*` emits
+     `Cache-Control: no-cache` with ETag revalidation (`304` supported on JS modules).
+  3. Serve-time cache busting: `GET /` appends `?v={__version__}` to every CSS/JS asset
+     reference, and `/assets/js/{path}` appends `?v={__version__}` to relative ES module
+     imports so already-cached heuristic sub-module entries are bypassed automatically on
+     the first launch after any version bump.

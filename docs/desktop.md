@@ -28,7 +28,7 @@ preprocessing engine into a single per-user Windows desktop application powered 
 # 2. Build one-folder desktop bundle (outputs dist\DataCraft\DataCraft.exe)
 .venv\Scripts\pyinstaller.exe packaging\datacraft.spec --noconfirm
 
-# 3. Compile per-user offline installer (outputs packaging\output\DataCraftSetup-0.1.1-x64.exe)
+# 3. Compile per-user offline installer (outputs packaging\output\DataCraftSetup-0.1.2-x64.exe)
 & "C:\Users\User\AppData\Local\Programs\Inno Setup 6\ISCC.exe" packaging\installer.iss
 ```
 
@@ -58,16 +58,29 @@ preprocessing engine into a single per-user Windows desktop application powered 
 - **Offline lab operation**: Runtime makes zero external network requests — only
   localhost `127.0.0.1`.
 
-## Update Procedure
+## Upgrading
 
 Run the newer `DataCraftSetup-<version>-x64.exe` directly over the existing install.
-Application binaries under `%LOCALAPPDATA%\Programs\DataCraft` are updated in place;
-user data under `%LOCALAPPDATA%\DataCraft` is preserved (additive SQLite migrations
-run automatically on launch).
+No uninstall is required. Application binaries and bundled web assets under the install
+directory (default `%LOCALAPPDATA%\Programs\DataCraft`, or your chosen directory) are
+force-overwritten (`ignoreversion`), while user data under `%LOCALAPPDATA%\DataCraft`
+is preserved (additive SQLite migrations run automatically on launch).
+
+Static HTML is served with `Cache-Control: no-store`, `/assets/*` uses
+`Cache-Control: no-cache` with ETag revalidation, and CSS/JS URLs (including ES module
+sub-imports) are automatically cache-busted with `?v=<version>`.
+
+### Troubleshooting: rare stale UI after upgrade
+
+If WebView2 ever displays cached UI assets from an earlier version:
+
+1. Close DataCraft completely.
+2. Delete **only** the cache folder(s) matching `%LOCALAPPDATA%\DataCraft\webview\EBWebView\Default\Cache*` (keeps all datasets, runs, reports, and accounts; may require signing back in if cookies/cache are cleared together).
+3. Relaunch DataCraft.
 
 ## Desktop Install & Manual QA Checklist
 
-- [ ] Install `DataCraftSetup-0.1.1-x64.exe` on a clean Windows user account with **no internet** and **no admin**.
+- [ ] Install `DataCraftSetup-0.1.2-x64.exe` directly over an existing install (no uninstall) with **no internet** and **no admin**.
 - [ ] Launch DataCraft from Start Menu (or optional Desktop icon); confirm no console window flashes.
 - [ ] Register/login, import a teaching dataset → verify upload success panel appears with **Configure pipeline →**, **Generate profile**, and **View all datasets**, and the new row is highlighted.
 - [ ] Run **Raw Profile** from Datasets (or success panel) → confirm job completes and opens inside the in-app **`#/reports/{id}`** iframe viewer; click **Save Report HTML** and verify the file saves to disk.
