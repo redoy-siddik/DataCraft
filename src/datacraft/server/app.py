@@ -61,6 +61,8 @@ class HTMLCSPMiddleware(BaseHTTPMiddleware):
                 response.headers["Content-Security-Policy"] = APP_CSP
                 response.headers.setdefault("X-Content-Type-Options", "nosniff")
             response.headers["Cache-Control"] = "no-store"
+            response.headers["Pragma"] = "no-cache"
+            response.headers["Expires"] = "0"
         elif request.url.path.startswith("/assets/"):
             response.headers["Cache-Control"] = "no-cache"
         return response
@@ -135,7 +137,21 @@ def create_app(worker_mode: WorkerMode = "threaded") -> FastAPI:
         busted = _HTML_ASSET_RE.sub(rf"\1?v={__version__}\2", raw_html)
         return HTMLResponse(
             content=busted,
-            headers={"Cache-Control": "no-store"},
+            headers={
+                "Cache-Control": "no-store",
+                "Pragma": "no-cache",
+                "Expires": "0",
+            },
+        )
+
+    @app.get("/assets/js/version.js", include_in_schema=False)
+    def serve_version_js() -> Response:
+        body = f'export const UI_VERSION = "{__version__}";\n'.encode()
+        etag = f'"{hashlib.md5(body, usedforsecurity=False).hexdigest()}"'
+        return Response(
+            content=body,
+            media_type="text/javascript; charset=utf-8",
+            headers={"ETag": etag, "Cache-Control": "no-cache"},
         )
 
     @app.get("/assets/js/{js_path:path}", include_in_schema=False)

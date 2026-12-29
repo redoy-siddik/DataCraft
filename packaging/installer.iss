@@ -4,7 +4,7 @@
 
 #define AppName "DataCraft"
 #define AppPublisher "Mission-Zero"
-#define AppVersion "0.1.2"
+#define AppVersion "0.1.3"
 #define AppExeName "DataCraft.exe"
 #define WebView2RegKey "SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 #define WebView2RegKeyNative "SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"

@@ -28,7 +28,7 @@ preprocessing engine into a single per-user Windows desktop application powered 
 # 2. Build one-folder desktop bundle (outputs dist\DataCraft\DataCraft.exe)
 .venv\Scripts\pyinstaller.exe packaging\datacraft.spec --noconfirm
 
-# 3. Compile per-user offline installer (outputs packaging\output\DataCraftSetup-0.1.2-x64.exe)
+# 3. Compile per-user offline installer (outputs packaging\output\DataCraftSetup-0.1.3-x64.exe)
 & "C:\Users\User\AppData\Local\Programs\Inno Setup 6\ISCC.exe" packaging\installer.iss
 ```
 
@@ -66,13 +66,21 @@ directory (default `%LOCALAPPDATA%\Programs\DataCraft`, or your chosen directory
 force-overwritten (`ignoreversion`), while user data under `%LOCALAPPDATA%\DataCraft`
 is preserved (additive SQLite migrations run automatically on launch).
 
-Static HTML is served with `Cache-Control: no-store`, `/assets/*` uses
-`Cache-Control: no-cache` with ETag revalidation, and CSS/JS URLs (including ES module
-sub-imports) are automatically cache-busted with `?v=<version>`.
+Static HTML is served with `Cache-Control: no-store`, `Pragma: no-cache`, and
+`Expires: 0`. `/assets/*` uses `Cache-Control: no-cache` with ETag revalidation, and
+CSS/JS URLs (including ES module sub-imports) are automatically cache-busted with
+`?v=<version>`.
+
+On version change, the desktop shell opens `/?v=<version>` and **automatically purges**
+only `Cache`, `Code Cache`, and `GPUCache` directories under
+`%LOCALAPPDATA%\DataCraft\webview\EBWebView` (tracked via `webview_version.txt`).
+Cookies, `Local Storage`, `Session Storage`, `Preferences`, accounts, datasets, runs,
+and reports are preserved. A self-healing `version.js` beacon also compares
+`UI_VERSION` against `/api/health` on load and displays both versions in Settings → About.
 
 ### Troubleshooting: rare stale UI after upgrade
 
-If WebView2 ever displays cached UI assets from an earlier version:
+If WebView2 ever displays cached UI assets from an earlier version (fallback):
 
 1. Close DataCraft completely.
 2. Delete **only** the cache folder(s) matching `%LOCALAPPDATA%\DataCraft\webview\EBWebView\Default\Cache*` (keeps all datasets, runs, reports, and accounts; may require signing back in if cookies/cache are cleared together).
@@ -80,7 +88,8 @@ If WebView2 ever displays cached UI assets from an earlier version:
 
 ## Desktop Install & Manual QA Checklist
 
-- [ ] Install `DataCraftSetup-0.1.2-x64.exe` directly over an existing install (no uninstall) with **no internet** and **no admin**.
+- [ ] **Close any running DataCraft window**, then install `DataCraftSetup-0.1.3-x64.exe` directly over the existing install (no uninstall) with **no internet** and **no admin**.
+- [ ] In Settings → About, confirm **App version** and **UI version** both read `0.1.3` with no mismatch badge.
 - [ ] Launch DataCraft from Start Menu (or optional Desktop icon); confirm no console window flashes.
 - [ ] Register/login, import a teaching dataset → verify upload success panel appears with **Configure pipeline →**, **Generate profile**, and **View all datasets**, and the new row is highlighted.
 - [ ] Run **Raw Profile** from Datasets (or success panel) → confirm job completes and opens inside the in-app **`#/reports/{id}`** iframe viewer; click **Save Report HTML** and verify the file saves to disk.

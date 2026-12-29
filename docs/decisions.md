@@ -190,3 +190,30 @@ the Phase 1 engine intentionally applies these 11 fixes:
      reference, and `/assets/js/{path}` appends `?v={__version__}` to relative ES module
      imports so already-cached heuristic sub-module entries are bypassed automatically on
      the first launch after any version bump.
+
+## Phase 4.3 WebView2 Stale-Cache Purge & Self-Heal (v0.1.3)
+
+- **Why headers alone weren't enough**: WebView2 already held a heuristically cached
+  entry for `/` from `0.1.0` (served with no cache headers). It returned that stale
+  HTML without revalidating, so new server headers and `?v=` rewriting on `index.html`
+  were never even requested. Server headers cannot retroactively invalidate an
+  already-cached entry.
+- **Shell-side & self-healing fixes**:
+  1. Entry-point URL includes `?v={__version__}` (`http://127.0.0.1:{port}/?v=0.1.3`),
+     giving every release a fresh top-level HTML cache key.
+  2. Before `webview.start()`, `purge_webview_cache_on_version_change` compares
+     `<data root>/webview_version.txt` against `__version__` and recursively deletes
+     ONLY `Cache`, `Code Cache`, and `GPUCache` directories under
+     `webview/EBWebView` — leaving `Network/Cookies`, `Local Storage`,
+     `Session Storage`, and `Preferences` untouched.
+  3. Belt-and-braces HTML headers: `Cache-Control: no-store`, `Pragma: no-cache`,
+     `Expires: 0`.
+  4. CSP-safe self-heal beacon: dynamic `GET /assets/js/version.js` exports
+     `UI_VERSION`. `main.js` compares it to `/api/health` and triggers one guarded
+     `location.replace('/?v=<ver>&cb=<ts>')` on mismatch (no inline scripts).
+  5. Settings → About shows both **App version** and **UI version** with a warning
+     chip if they ever diverge.
+- **Testing blind spot recorded**: The frozen HTTP smoke test exercises the real
+  `DataCraft.exe` server, profiling, and downloads, but cannot drive the embedded
+  WebView2 browser cache. The visible App/UI version readout in Settings → About
+  compensates by making any future stale-asset mismatch immediately diagnosable.

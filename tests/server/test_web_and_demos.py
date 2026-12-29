@@ -21,12 +21,20 @@ def test_static_web_assets_and_html_csp(app_client: CsrfClient) -> None:
     assert index.headers["content-security-policy"] == APP_CSP
     assert index.headers["x-content-type-options"] == "nosniff"
     assert index.headers["cache-control"] == "no-store"
+    assert index.headers["pragma"] == "no-cache"
+    assert index.headers["expires"] == "0"
     assert "DataCraft" in index.text
     assert f"/assets/js/main.js?v={__version__}" in index.text
     assert f"/assets/css/tokens.css?v={__version__}" in index.text
     # Every CSS/JS reference in served index.html must carry ?v=<version>.
     for match in re.finditer(r'(?:href|src)="(/assets/[^"]+\.(?:css|js)[^"]*)"', index.text):
         assert f"?v={__version__}" in match.group(1), f"Unbusted asset ref: {match.group(1)}"
+
+    # Dynamic version beacon for self-healing stale WebView2 caches.
+    ver_js = app_client.get("/assets/js/version.js")
+    assert ver_js.status_code == 200
+    assert ver_js.headers["cache-control"] == "no-cache"
+    assert f'export const UI_VERSION = "{__version__}";' in ver_js.text
 
     for asset in (
         "/assets/css/tokens.css",

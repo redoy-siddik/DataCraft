@@ -6,8 +6,10 @@ import base64
 import ctypes
 import faulthandler
 import json
+import logging
 import multiprocessing
 import os
+import shutil
 import socket
 import sys
 import threading
@@ -26,6 +28,61 @@ DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 MUTEX_NAME = "Local\\DataCraft-SingleInstance"
 _ERROR_ALREADY_EXISTS = 183
+_CACHE_DIR_NAMES = frozenset({"Cache", "Code Cache", "GPUCache"})
+_WEBVIEW_VERSION_FILE = "webview_version.txt"
+
+
+def build_app_url(
+    port: int,
+    version: str = __version__,
+    host: str = DEFAULT_HOST,
+) -> str:
+    """Build the top-level desktop window URL with a version cache-busting parameter."""
+    return f"http://{host}:{int(port)}/?v={version}"
+
+
+def purge_webview_cache_on_version_change(
+    data_root: Path,
+    current_version: str = __version__,
+    logger: logging.Logger | None = None,
+) -> list[Path]:
+    """Delete ONLY WebView2 HTTP/code/GPU cache dirs when the app version changes.
+
+    Leaves ``Network/Cookies``, ``Local Storage``, ``Session Storage``, and
+    ``Preferences`` untouched so accounts, theme, drafts, and download settings
+    survive upgrades. Tolerates locked files and never aborts startup.
+    """
+    log = logger or logging.getLogger("datacraft.desktop")
+    marker = data_root / _WEBVIEW_VERSION_FILE
+    last_version = marker.read_text(encoding="utf-8").strip() if marker.is_file() else None
+    if last_version == current_version:
+        return []
+
+    purged: list[Path] = []
+    eb_root = data_root / "webview" / "EBWebView"
+    if eb_root.is_dir():
+        for dirpath, dirnames, _filenames in os.walk(eb_root):
+            matches = [d for d in dirnames if d in _CACHE_DIR_NAMES]
+            for name in matches:
+                target = Path(dirpath) / name
+                try:
+                    shutil.rmtree(target)
+                    purged.append(target)
+                    log.info("Purged stale WebView2 cache directory: %s", target)
+                except OSError as exc:
+                    log.warning("Could not purge WebView2 cache directory %s: %s", target, exc)
+                # Do not descend into a matched cache directory.
+                dirnames.remove(name)
+
+    data_root.mkdir(parents=True, exist_ok=True)
+    marker.write_text(f"{current_version}\n", encoding="utf-8")
+    log.info(
+        "WebView2 version marker updated %s -> %s (purged %d cache dir(s))",
+        last_version,
+        current_version,
+        len(purged),
+    )
+    return purged
 
 
 class SingleInstanceLock:
@@ -267,7 +324,12 @@ def main() -> int:
 
         storage_dir = paths.root / "webview"
         storage_dir.mkdir(parents=True, exist_ok=True)
-        app_url = f"http://{DEFAULT_HOST}:{port}/"
+        purge_webview_cache_on_version_change(
+            paths.root,
+            current_version=__version__,
+            logger=logging.getLogger("datacraft.server"),
+        )
+        app_url = build_app_url(port, version=__version__, host=DEFAULT_HOST)
 
         webview.settings["ALLOW_DOWNLOADS"] = True
         api_bridge = DesktopApi()

@@ -15,7 +15,8 @@ function initialTheme() {
 export const state = {
   user: null,
   theme: initialTheme(),
-  appVersion: "0.1.0",
+  appVersion: "unknown",
+  uiVersion: "unknown",
 };
 
 const listeners = new Set();
@@ -52,4 +53,8 @@ export function setUser(user) {
 
 export function setAppVersion(version) {
   if (version) state.appVersion = String(version);
+}
+
+export function setUiVersion(version) {
+  if (version) state.uiVersion = String(version);
 }

@@ -93,7 +93,14 @@ export function renderSettingsView(root) {
             <div>
               <strong>DataCraft</strong>
               <div class="text-muted">by Mission-Zero</div>
-              <div class="text-secondary" style="font-size:12px;">Version ${escapeHtml(state.appVersion)} · Fully offline desktop workbench</div>
+              <div class="text-secondary" style="font-size:12px;">
+                App version: <strong>${escapeHtml(state.appVersion)}</strong> · UI version: <strong>${escapeHtml(state.uiVersion)}</strong>
+              </div>
+              ${
+                state.appVersion && state.uiVersion && state.appVersion !== state.uiVersion
+                  ? `<div class="mt-1"><span class="badge badge-warning">Version mismatch — reload or clear WebView cache</span></div>`
+                  : `<div class="text-muted" style="font-size:11.5px;">Fully offline desktop workbench · UI &amp; server in sync</div>`
+              }
             </div>
           </div>
         </section>

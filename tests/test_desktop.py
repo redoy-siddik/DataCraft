@@ -13,7 +13,9 @@ from datacraft import __version__
 from datacraft.desktop.shell import (
     DesktopApi,
     SingleInstanceLock,
+    build_app_url,
     pick_port,
+    purge_webview_cache_on_version_change,
     wait_for_health,
     write_runtime_json,
 )
@@ -145,5 +147,55 @@ def test_desktop_api_save_file_and_pick_folder(tmp_path: Path) -> None:
     assert api.pick_folder() == str(folder_target)
 
 
-def test_version_bumped_to_0_1_2() -> None:
-    assert __version__ == "0.1.2"
+def test_build_app_url_includes_version() -> None:
+    assert build_app_url(8765, version="0.1.3") == "http://127.0.0.1:8765/?v=0.1.3"
+    assert build_app_url(50000) == f"http://127.0.0.1:50000/?v={__version__}"
+
+
+def test_purge_webview_cache_only_removes_cache_dirs(tmp_path: Path) -> None:
+    eb = tmp_path / "webview" / "EBWebView"
+    default_profile = eb / "Default"
+    # Cache dirs to remove:
+    cache_dirs = [
+        default_profile / "Cache",
+        default_profile / "Code Cache",
+        default_profile / "GPUCache",
+        eb / "GPUCache",
+    ]
+    for d in cache_dirs:
+        (d / "sub").mkdir(parents=True, exist_ok=True)
+        (d / "sub" / "blob.bin").write_bytes(b"stale")
+
+    # Sentinel user-state files that MUST survive:
+    sentinels = [
+        default_profile / "Network" / "Cookies",
+        default_profile / "Local Storage" / "leveldb" / "000003.log",
+        default_profile / "Session Storage" / "000001.log",
+        default_profile / "Preferences",
+    ]
+    for f in sentinels:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text("keep-me", encoding="utf-8")
+
+    # Pre-seed old version marker.
+    marker = tmp_path / "webview_version.txt"
+    marker.write_text("0.1.2\n", encoding="utf-8")
+
+    purged = purge_webview_cache_on_version_change(tmp_path, current_version="0.1.3")
+    assert len(purged) == 4
+    for d in cache_dirs:
+        assert not d.exists(), f"Cache dir should have been purged: {d}"
+    for f in sentinels:
+        assert f.is_file(), f"Sentinel file must survive: {f}"
+        assert f.read_text(encoding="utf-8") == "keep-me"
+    assert marker.read_text(encoding="utf-8").strip() == "0.1.3"
+
+    # Second call with same version is an idempotent no-op.
+    (default_profile / "Cache").mkdir(parents=True, exist_ok=True)
+    purged_again = purge_webview_cache_on_version_change(tmp_path, current_version="0.1.3")
+    assert purged_again == []
+    assert (default_profile / "Cache").is_dir()
+
+
+def test_version_bumped_to_0_1_3() -> None:
+    assert __version__ == "0.1.3"

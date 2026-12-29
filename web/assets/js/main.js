@@ -3,8 +3,17 @@
 import { api, setUnauthorizedHandler } from "./api.js";
 import { icon } from "./icons.js";
 import { navigate, registerRoute, setRouteChangeCallback, startRouter } from "./router.js";
-import { applyTheme, setAppVersion, setUser, state, subscribe, toggleTheme } from "./state.js";
+import {
+  applyTheme,
+  setAppVersion,
+  setUiVersion,
+  setUser,
+  state,
+  subscribe,
+  toggleTheme,
+} from "./state.js";
 import { escapeHtml, toast } from "./ui.js";
+import { UI_VERSION } from "./version.js";
 import { renderAuthView } from "./views/auth.js";
 import { renderDashboardView } from "./views/dashboard.js";
 import { renderDatasetsView } from "./views/datasets.js";
@@ -198,6 +207,7 @@ function ensureAuthedShell() {
 
 async function init() {
   applyTheme(state.theme);
+  setUiVersion(UI_VERSION);
   subscribe(syncHeader);
 
   setUnauthorizedHandler(() => {
@@ -274,6 +284,32 @@ async function init() {
   try {
     const health = await api.get("/api/health", { suppressAuthRedirect: true });
     setAppVersion(health?.version);
+    const guardKey = "datacraft_version_reload";
+    if (health?.version && health.version !== UI_VERSION) {
+      let alreadyTried = null;
+      try {
+        alreadyTried = window.sessionStorage.getItem(guardKey);
+      } catch {
+        // Ignore storage errors.
+      }
+      if (alreadyTried !== health.version) {
+        try {
+          window.sessionStorage.setItem(guardKey, health.version);
+        } catch {
+          // Ignore storage errors.
+        }
+        window.location.replace(
+          `/?v=${encodeURIComponent(health.version)}&cb=${Date.now()}`,
+        );
+        return;
+      }
+    } else {
+      try {
+        window.sessionStorage.removeItem(guardKey);
+      } catch {
+        // Ignore storage errors.
+      }
+    }
   } catch {
     // Health failure handled lazily on API calls.
   }
