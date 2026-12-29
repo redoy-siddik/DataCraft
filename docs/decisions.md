@@ -155,6 +155,11 @@ the Phase 1 engine intentionally applies these 11 fixes:
    misses. `packaging/datacraft.spec` now uses `collect_submodules` for
    `ydata_profiling`, `visions`, and `multimethod`, and the frozen smoke test asserts
    both raw and clean profiling complete inside `DataCraft.exe`.
+   Additionally, `typeguard`'s `@typechecked` calls `inspect.getsource()`, which raises
+   `OSError: could not get source code` on frozen bytecode (`ydata_profiling.visualisation.plot`);
+   `packaging/entry.py` guards `typeguard._decorators.instrument` to fall back cleanly
+   without crashing when source is unavailable. Finally, `matplotlib.backends.backend_svg`
+   and `backend_agg` are added to `hiddenimports` so `ydata_profiling` can render SVG/PNG plots.
 2. **Desktop-native downloads via `js_api` + `ALLOW_DOWNLOADS`**: WebView2 blocks
    standard anchor downloads by default. `shell.py` enables `ALLOW_DOWNLOADS` and
    exposes `DesktopApi.save_file` / `pick_folder`; the UI uses one unified

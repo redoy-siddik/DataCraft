@@ -38,10 +38,14 @@ hiddenimports = [
     "clr",
 ]
 hiddenimports += collect_submodules("datacraft")
-# ydata_profiling dynamically imports model/pandas/* via importlib at runtime.
+# ydata_profiling dynamically imports model/pandas/* and renders SVG/PNG via matplotlib.
 hiddenimports += collect_submodules("ydata_profiling")
 hiddenimports += collect_submodules("visions")
 hiddenimports += collect_submodules("multimethod")
+hiddenimports += [
+    "matplotlib.backends.backend_svg",
+    "matplotlib.backends.backend_agg",
+]
 
 excludes = [
     "tkinter",
