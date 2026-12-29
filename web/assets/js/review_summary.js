@@ -13,7 +13,7 @@ export function inferTaskHint(columns, targetColumn) {
   return Number(col.nunique) <= 20 ? "classification (if integer-valued)" : "regression";
 }
 
-export function buildReviewSections(payload, columns = []) {
+export function buildReviewSections(payload, columns = [], detectedTask = null) {
   const p = payload || {};
   const missingEntries = Object.entries(p.missing_values || {}).filter(([, v]) => v && v !== "none");
   const caseEntries = Object.entries(p.case_normalization || {}).filter(([, v]) => v && v !== "none");
@@ -35,11 +35,12 @@ export function buildReviewSections(payload, columns = []) {
     deletedCols.length > 0 ? deletedCols.map((c) => `Drop: ${c}`) : ["No columns dropped"];
 
   const targetCol = p.target_column || "—";
-  const taskHint = inferTaskHint(columns, targetCol);
+  const taskDisplay = detectedTask
+    ? `${detectedTask} (authoritative)`
+    : `${inferTaskHint(columns, targetCol)} (engine decides authoritatively)`;
   const targetLines = [
     `Column: ${targetCol}`,
-    `Task hint: ${taskHint} (engine decides authoritatively)`,
-    `Target handling: ${p.target_handling || "none"}`,
+    `Task: ${taskDisplay}`,
   ];
 
   const trainPct = Number(p.train_percent ?? 80);
@@ -80,20 +81,29 @@ export function buildReviewSections(payload, columns = []) {
     selectionLines.push("Disabled (keep all encoded features)");
   }
 
+  const targetHandlingLabels = {
+    none: "None (keep target unchanged)",
+    log: "Log transform (single train-fitted shift)",
+    label: "Label encode (<MISSING> sentinel, unseen → -1)",
+  };
+  const thMode = p.target_handling || "none";
+  const targetHandlingLines = [targetHandlingLabels[thMode] || thMode];
+
   return [
     { title: "1. Quality", lines: qualityLines },
     { title: "2. Deleted Columns", lines: deleteLines },
-    { title: "3. Target & Handling", lines: targetLines },
+    { title: "3. Target Column", lines: targetLines },
     { title: "4. Train / Test Split", lines: splitLines },
     { title: "5. Outliers (IQR → Z → Winsor)", lines: outlierLines },
     { title: "6. Encoding", lines: encodingLines },
     { title: "7. Scaling", lines: scalingLines },
     { title: "8. Feature Selection", lines: selectionLines },
+    { title: "9. Target Handling", lines: targetHandlingLines },
   ];
 }
 
-export function renderReviewSummaryHtml(payload, columns, escapeFn) {
-  const sections = buildReviewSections(payload, columns);
+export function renderReviewSummaryHtml(payload, columns, escapeFn, detectedTask = null) {
+  const sections = buildReviewSections(payload, columns, detectedTask);
   const cards = sections
     .map(
       (sec) => `

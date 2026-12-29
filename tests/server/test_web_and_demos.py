@@ -126,23 +126,47 @@ def test_demos_list_and_import_flow(app_client: CsrfClient) -> None:
 
 
 def test_review_summary_module_exports_pure_builder() -> None:
-    review_js = (
-        Path(__file__).resolve().parents[2] / "web" / "assets" / "js" / "review_summary.js"
-    ).read_text(encoding="utf-8")
+    web_js = Path(__file__).resolve().parents[2] / "web" / "assets" / "js"
+    review_js = (web_js / "review_summary.js").read_text(encoding="utf-8")
+    wizard_js = (web_js / "views" / "wizard.js").read_text(encoding="utf-8")
+    run_detail_js = (web_js / "views" / "run_detail.js").read_text(encoding="utf-8")
+
     assert "export function buildReviewSections" in review_js
     assert "export function renderReviewSummaryHtml" in review_js
     assert "Raw JSON (advanced)" in review_js
+    # All 9 steps covered.
     for section_title in (
         "1. Quality",
         "2. Deleted Columns",
-        "3. Target & Handling",
+        "3. Target Column",
         "4. Train / Test Split",
         "5. Outliers",
         "6. Encoding",
         "7. Scaling",
         "8. Feature Selection",
+        "9. Target Handling",
     ):
         assert section_title in review_js
+
+    # Every PipelineConfig field must appear in review_summary.js.
+    from datacraft.engine.config import PipelineConfig
+
+    for field_name in PipelineConfig.model_fields:
+        assert field_name in review_js, f"Missing config field in review_summary.js: {field_name}"
+
+    # Details element must NOT have the open attribute.
+    details_tags = re.findall(r"<details\b[^>]*>", review_js)
+    assert len(details_tags) == 1
+    assert not re.search(r"\bopen\b", details_tags[0], re.IGNORECASE)
+
+    # Zero raw JSON <pre> rendered outside <details>.
+    outside_details = re.sub(r"<details\b.*?</details>", "", review_js, flags=re.DOTALL)
+    assert "<pre" not in outside_details
+    assert "<pre" not in wizard_js
+    assert "<pre" not in run_detail_js
+    assert "renderReviewSummaryHtml(" in wizard_js
+    assert "renderReviewSummaryHtml(" in run_detail_js
+    assert "Canonical Configuration" not in run_detail_js
     # Never uses raw template insertion without escapeFn.
     assert "escapeFn(" in review_js
 

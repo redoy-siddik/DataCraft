@@ -3,6 +3,7 @@
 import { api } from "../api.js";
 import { downloadArtifact } from "../downloads.js";
 import { icon } from "../icons.js";
+import { renderReviewSummaryHtml } from "../review_summary.js";
 import { navigate, setCleanup } from "../router.js";
 import { confirmModal, escapeHtml, formatDate, statusBadge, toast } from "../ui.js";
 
@@ -215,9 +216,9 @@ export async function renderRunDetailView(root, runId) {
 
       <section class="card">
         <div class="card-header card-header-border">
-          <h2>Canonical Configuration</h2>
+          <h2>Pipeline Configuration</h2>
         </div>
-        <pre class="code-block">${escapeHtml(JSON.stringify(run.config, null, 2))}</pre>
+        ${renderReviewSummaryHtml(run.config, [], escapeHtml, m.detected_task || null)}
       </section>
     `;
 
