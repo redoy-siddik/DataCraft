@@ -30,6 +30,9 @@ def test_static_web_assets_and_html_csp(app_client: CsrfClient) -> None:
         "/assets/css/wizard.css",
         "/assets/js/main.js",
         "/assets/js/api.js",
+        "/assets/js/downloads.js",
+        "/assets/js/review_summary.js",
+        "/assets/js/views/report_viewer.js",
         "/assets/js/views/wizard.js",
         "/branding/logo.jpg",
     ):
@@ -90,3 +93,25 @@ def test_demos_list_and_import_flow(app_client: CsrfClient) -> None:
 
     missing = app_client.post("/api/datasets/demo", json={"demo_id": "does_not_exist"})
     assert missing.status_code == 404
+
+
+def test_review_summary_module_exports_pure_builder() -> None:
+    review_js = (
+        Path(__file__).resolve().parents[2] / "web" / "assets" / "js" / "review_summary.js"
+    ).read_text(encoding="utf-8")
+    assert "export function buildReviewSections" in review_js
+    assert "export function renderReviewSummaryHtml" in review_js
+    assert "Raw JSON (advanced)" in review_js
+    for section_title in (
+        "1. Quality",
+        "2. Deleted Columns",
+        "3. Target & Handling",
+        "4. Train / Test Split",
+        "5. Outliers",
+        "6. Encoding",
+        "7. Scaling",
+        "8. Feature Selection",
+    ):
+        assert section_title in review_js
+    # Never uses raw template insertion without escapeFn.
+    assert "escapeFn(" in review_js

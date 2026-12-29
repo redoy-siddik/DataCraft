@@ -28,7 +28,7 @@ preprocessing engine into a single per-user Windows desktop application powered 
 # 2. Build one-folder desktop bundle (outputs dist\DataCraft\DataCraft.exe)
 .venv\Scripts\pyinstaller.exe packaging\datacraft.spec --noconfirm
 
-# 3. Compile per-user offline installer (outputs packaging\output\DataCraftSetup-0.1.0-x64.exe)
+# 3. Compile per-user offline installer (outputs packaging\output\DataCraftSetup-0.1.1-x64.exe)
 & "C:\Users\User\AppData\Local\Programs\Inno Setup 6\ISCC.exe" packaging\installer.iss
 ```
 
@@ -67,9 +67,15 @@ run automatically on launch).
 
 ## Desktop Install & Manual QA Checklist
 
-- [ ] Install `DataCraftSetup-0.1.0-x64.exe` on a clean Windows user account with **no internet** and **no admin**.
+- [ ] Install `DataCraftSetup-0.1.1-x64.exe` on a clean Windows user account with **no internet** and **no admin**.
 - [ ] Launch DataCraft from Start Menu (or optional Desktop icon); confirm no console window flashes.
-- [ ] Verify login/register works, import a teaching dataset, run the 9-step wizard, download artifacts, open raw/clean profile reports.
+- [ ] Register/login, import a teaching dataset → verify upload success panel appears with **Configure pipeline →**, **Generate profile**, and **View all datasets**, and the new row is highlighted.
+- [ ] Run **Raw Profile** from Datasets (or success panel) → confirm job completes and opens inside the in-app **`#/reports/{id}`** iframe viewer; click **Save Report HTML** and verify the file saves to disk.
+- [ ] Open the 9-step wizard → verify Step 4 Split numeric input and slider stay synced (and clamp to 50–95 on blur).
+- [ ] On Review & Run → verify readable grouped summary cards appear and **Raw JSON (advanced)** is collapsed.
+- [ ] Run the pipeline → open Run Details → click **Generate Clean Profile** → verify job completes and opens inside **`#/reports/{id}`**; click **Save Report HTML**.
+- [ ] Test **all 6 downloads** from Run Details (and quick buttons on wizard completion): `combined.csv`, `separated.zip`, `X_train.csv`, `X_test.csv`, `y_train.csv`, `y_test.csv` — verify Save dialog appears and saves valid non-empty files.
+- [ ] Open Settings → **Downloads** (desktop only) → toggle **Ask where to save each file** OFF, pick a default folder, download an artifact, and confirm it saves directly into that folder without prompting.
 - [ ] Close DataCraft and relaunch → confirm session cookie persisted (still signed in!).
 - [ ] While DataCraft is open, launch it a second time → confirm existing window focuses and no second server spawns.
 - [ ] Confirm `runtime.json` is cleaned up after closing the window.

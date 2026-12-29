@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import http.server
 import json
 import socket
@@ -10,6 +11,7 @@ from pathlib import Path
 
 from datacraft import __version__
 from datacraft.desktop.shell import (
+    DesktopApi,
     SingleInstanceLock,
     pick_port,
     wait_for_health,
@@ -101,3 +103,47 @@ def test_wait_for_health_with_stub_server() -> None:
     assert (
         wait_for_health(f"http://127.0.0.1:{port}/api/health", timeout=0.4, interval=0.1) is False
     )
+
+
+def test_desktop_api_save_file_and_pick_folder(tmp_path: Path) -> None:
+    payload = b"hello,datacraft\n1,2\n"
+    data_b64 = base64.b64encode(payload).decode("ascii")
+
+    class _FakeWindow:
+        def __init__(self, result: object) -> None:
+            self._result = result
+            self.calls: list[tuple[object, dict[str, object]]] = []
+
+        def create_file_dialog(self, dialog_type: object, **kwargs: object) -> object:
+            self.calls.append((dialog_type, kwargs))
+            return self._result
+
+    api = DesktopApi()
+    # Direct directory write sanitizes traversal components.
+    saved = api.save_file("../../X_train.csv", data_b64, directory=str(tmp_path / "dl"))
+    assert saved["saved"] is True
+    out_path = Path(saved["path"])
+    assert out_path == (tmp_path / "dl" / "X_train.csv")
+    assert out_path.read_bytes() == payload
+
+    # Cancel dialog -> saved=False.
+    api.attach_window(_FakeWindow(None))
+    cancelled = api.save_file("combined.csv", data_b64)
+    assert cancelled == {"saved": False, "path": None}
+    assert api.pick_folder() is None
+
+    # Save dialog accepted -> writes bytes to chosen path.
+    dialog_target = tmp_path / "picked" / "report.html"
+    api.attach_window(_FakeWindow(str(dialog_target)))
+    accepted = api.save_file("report.html", data_b64)
+    assert accepted == {"saved": True, "path": str(dialog_target)}
+    assert dialog_target.read_bytes() == payload
+
+    # Folder dialog accepted -> returns path string.
+    folder_target = tmp_path / "chosen_dir"
+    api.attach_window(_FakeWindow((str(folder_target),)))
+    assert api.pick_folder() == str(folder_target)
+
+
+def test_version_bumped_to_0_1_1() -> None:
+    assert __version__ == "0.1.1"

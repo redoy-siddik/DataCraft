@@ -49,6 +49,7 @@ function pollJob(jobId, onUpdate, onDone, onError) {
 
 export async function renderDatasetsView(root) {
   let activeStopPoll = null;
+  let lastAdded = null; // {id, name}
   setCleanup(() => {
     if (activeStopPoll) activeStopPoll();
   });
@@ -93,7 +94,7 @@ export async function renderDatasetsView(root) {
     const rowsHtml = datasets
       .map(
         (ds) => `
-        <tr>
+        <tr class="${lastAdded && Number(lastAdded.id) === Number(ds.id) ? "row-highlight" : ""}">
           <td>
             <strong>${escapeHtml(ds.original_name)}</strong>
             <div class="text-muted text-mono" style="font-size:11px;">sha256: ${escapeHtml((ds.sha256 || "").slice(0, 12))}…</div>
@@ -121,6 +122,24 @@ export async function renderDatasetsView(root) {
           <p>Upload CSV, JSON, XLSX, TXT, or Parquet files, or start from a synthetic teaching dataset.</p>
         </div>
       </div>
+
+      ${
+        lastAdded
+          ? `
+        <div class="upload-success-panel" role="status">
+          <div>
+            <strong>Ready: ${escapeHtml(lastAdded.name)}</strong>
+            <div class="text-secondary" style="font-size:12.5px; margin-top:2px;">Dataset added successfully. Configure your preprocessing pipeline or inspect a raw profile.</div>
+          </div>
+          <div class="flex gap-2 items-center flex-wrap">
+            <a class="btn btn-primary btn-sm" href="#/wizard/${lastAdded.id}">Configure pipeline →</a>
+            <button id="banner-profile-btn" type="button" class="btn btn-secondary btn-sm">${icon("chart", 13)} Generate profile</button>
+            <button id="banner-dismiss-btn" type="button" class="btn btn-ghost btn-sm">View all datasets</button>
+          </div>
+        </div>
+      `
+          : ""
+      }
 
       <section class="card mb-3">
         <div id="upload-dropzone" class="dropzone" tabindex="0" role="button" aria-label="Upload a dataset file">
@@ -183,6 +202,7 @@ export async function renderDatasetsView(root) {
       fd.append("file", file);
       try {
         const created = await api.upload("/api/datasets", fd);
+        lastAdded = { id: created.id, name: created.original_name };
         toast(`Uploaded ${created.original_name}`, "success");
         await loadAndRender();
       } catch (err) {
@@ -217,6 +237,7 @@ export async function renderDatasetsView(root) {
         const demoId = btn.getAttribute("data-import-demo");
         try {
           const ds = await api.post("/api/datasets/demo", { demo_id: demoId });
+          lastAdded = { id: ds.id, name: ds.original_name };
           toast(`Imported ${ds.original_name}`, "success");
           await loadAndRender();
         } catch (err) {
@@ -224,6 +245,41 @@ export async function renderDatasetsView(root) {
           btn.disabled = false;
         }
       });
+    });
+
+    // Success panel actions.
+    root.querySelector("#banner-dismiss-btn")?.addEventListener("click", () => {
+      lastAdded = null;
+      loadAndRender();
+    });
+    root.querySelector("#banner-profile-btn")?.addEventListener("click", async (ev) => {
+      if (!lastAdded) return;
+      const btn = ev.currentTarget;
+      btn.disabled = true;
+      const { id, name } = lastAdded;
+      try {
+        const { job_id: jobId } = await api.post(`/api/datasets/${id}/profile`, {});
+        toast(`Generating profile report for ${name}…`, "info");
+        activeStopPoll = pollJob(
+          jobId,
+          () => {},
+          (job) => {
+            btn.disabled = false;
+            const reportId = job.result?.report_id;
+            if (reportId) {
+              toast("Raw profile report ready", "success");
+              navigate(`/reports/${reportId}`);
+            }
+          },
+          (errMsg) => {
+            btn.disabled = false;
+            toast(`Profile failed: ${errMsg}`, "error", 6000);
+          },
+        );
+      } catch (err) {
+        btn.disabled = false;
+        toast(err.message || "Could not start profile job", "error");
+      }
     });
 
     // Row actions.

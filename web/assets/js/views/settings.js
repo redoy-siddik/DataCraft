@@ -1,12 +1,39 @@
 // Settings view (#/settings): account info, change password, theme, danger zone, About.
 
 import { api } from "../api.js";
+import { getDownloadPrefs, isDesktop, setDownloadPrefs } from "../downloads.js";
 import { navigate } from "../router.js";
 import { applyTheme, setUser, state } from "../state.js";
 import { escapeHtml, toast, typedConfirmModal } from "../ui.js";
 
 export function renderSettingsView(root) {
   const username = state.user?.username || "";
+  const desktopMode = isDesktop();
+  const dlPrefs = getDownloadPrefs();
+
+  const downloadsCard = desktopMode
+    ? `
+      <section class="card">
+        <div class="card-header card-header-border">
+          <h2>Downloads</h2>
+        </div>
+        <div class="toggle-row">
+          <div>
+            <strong>Ask where to save each file</strong>
+            <div class="field-hint">When off, artifacts and reports save directly into the default folder below.</div>
+          </div>
+          <input id="dl-ask-toggle" type="checkbox" ${dlPrefs.ask ? "checked" : ""} />
+        </div>
+        <div class="field">
+          <label>Default save folder</label>
+          <div class="flex gap-2 items-center">
+            <input id="dl-dir-input" type="text" class="input" readonly value="${escapeHtml(dlPrefs.dir)}" placeholder="No folder selected" />
+            <button id="dl-pick-btn" type="button" class="btn btn-secondary">Choose Folder…</button>
+          </div>
+        </div>
+      </section>
+    `
+    : "";
 
   root.innerHTML = `
     <div class="page-header">
@@ -53,6 +80,8 @@ export function renderSettingsView(root) {
           </div>
         </section>
 
+        ${downloadsCard}
+
         <section class="card">
           <div class="card-header card-header-border">
             <h2>About DataCraft</h2>
@@ -87,6 +116,25 @@ export function renderSettingsView(root) {
   root.querySelector("#theme-dark")?.addEventListener("click", () => {
     applyTheme("dark");
     renderSettingsView(root);
+  });
+
+  root.querySelector("#dl-ask-toggle")?.addEventListener("change", (ev) => {
+    setDownloadPrefs({ ask: ev.target.checked });
+    toast(ev.target.checked ? "Will ask where to save each file" : "Will save directly to default folder", "info");
+  });
+
+  root.querySelector("#dl-pick-btn")?.addEventListener("click", async () => {
+    try {
+      const chosen = await window.pywebview.api.pick_folder();
+      if (chosen) {
+        setDownloadPrefs({ dir: chosen });
+        const input = root.querySelector("#dl-dir-input");
+        if (input) input.value = chosen;
+        toast(`Default save folder set to ${chosen}`, "success");
+      }
+    } catch (err) {
+      toast(err.message || "Could not open folder picker", "error");
+    }
   });
 
   root.querySelector("#pw-form")?.addEventListener("submit", async (ev) => {

@@ -1,7 +1,9 @@
 // 9-step Preprocessing Wizard (#/wizard/{datasetId}) + Review & Run + Job Polling.
 
 import { api } from "../api.js";
+import { downloadArtifact } from "../downloads.js";
 import { icon } from "../icons.js";
+import { renderReviewSummaryHtml } from "../review_summary.js";
 import { navigate, setCleanup } from "../router.js";
 import { escapeHtml, statusBadge, toast } from "../ui.js";
 
@@ -386,23 +388,25 @@ export async function renderWizardView(root, datasetId) {
     }
 
     if (stepKey === "split") {
-      const estTrain = Math.floor((info.row_count * Number(cfg.train_percent)) / 100);
+      const pct = Number(cfg.train_percent);
+      const estTrain = Math.floor((info.row_count * pct) / 100);
       const estTest = info.row_count - estTrain;
       return `
         <div class="field">
-          <label for="split-range">Train Split Percentage: <strong>${cfg.train_percent}%</strong> (Test: ${100 - cfg.train_percent}%)</label>
+          <label for="split-range">Train Split Percentage: <strong id="split-pct-label">${pct}%</strong> (Test: <span id="split-test-label">${100 - pct}%</span>)</label>
           <div class="range-row">
             <span class="text-muted">50%</span>
-            <input id="split-range" type="range" min="50" max="95" step="1" value="${cfg.train_percent}" />
+            <input id="split-range" type="range" min="50" max="95" step="1" value="${pct}" />
             <span class="text-muted">95%</span>
+            <input id="split-num" type="number" class="input" min="50" max="95" step="1" value="${pct}" aria-label="Train split percentage" style="width:84px;" />
           </div>
           <div class="split-bar">
-            <div class="split-bar-train" style="width:${cfg.train_percent}%"></div>
-            <div class="split-bar-test" style="width:${100 - cfg.train_percent}%"></div>
+            <div id="split-bar-train" class="split-bar-train" style="width:${pct}%"></div>
+            <div id="split-bar-test" class="split-bar-test" style="width:${100 - pct}%"></div>
           </div>
           <div class="flex justify-between text-secondary" style="font-size:12.5px;">
-            <span>Estimated Train: <strong>${estTrain} rows</strong></span>
-            <span>Estimated Test: <strong>${estTest} rows</strong></span>
+            <span>Estimated Train: <strong id="split-est-train">${estTrain} rows</strong></span>
+            <span>Estimated Test: <strong id="split-est-test">${estTest} rows</strong></span>
           </div>
         </div>
 
@@ -636,7 +640,7 @@ export async function renderWizardView(root, datasetId) {
           ? `<div class="alert alert-danger"><strong>Server rejected configuration (422):</strong><ul style="margin:6px 0 0 18px;">${serverErrors.map((e) => `<li>${escapeHtml(e)}</li>`).join("")}</ul></div>`
           : ""
       }
-      <pre class="code-block">${escapeHtml(JSON.stringify(payload, null, 2))}</pre>
+      ${renderReviewSummaryHtml(payload, columns, escapeHtml)}
     `;
   }
 
@@ -658,12 +662,28 @@ export async function renderWizardView(root, datasetId) {
             Stratified: <strong>${m.stratify_applied ? "Yes" : "No"}</strong> ·
             Warnings: <strong>${warnCount}</strong>
           </p>
-          <div class="flex gap-2 mt-2 flex-wrap">
+          <div class="flex gap-2 mt-2 flex-wrap justify-between">
             <a class="btn btn-primary" href="#/runs/${runningState.runId}">Open Run Details &amp; Downloads</a>
-            <a class="btn btn-secondary" href="#/runs">View All Runs</a>
+            <button id="wiz-dl-combined" type="button" class="btn btn-secondary">${icon("download", 14)} combined.csv</button>
+            <button id="wiz-dl-separated" type="button" class="btn btn-secondary">${icon("download", 14)} separated.zip</button>
+            <a class="btn btn-ghost" href="#/runs">View All Runs</a>
           </div>
         </div>
       `;
+      root.querySelector("#wiz-dl-combined")?.addEventListener("click", (ev) => {
+        const b = ev.currentTarget;
+        b.disabled = true;
+        downloadArtifact(runningState.runId, "combined").finally(() => {
+          b.disabled = false;
+        });
+      });
+      root.querySelector("#wiz-dl-separated")?.addEventListener("click", (ev) => {
+        const b = ev.currentTarget;
+        b.disabled = true;
+        downloadArtifact(runningState.runId, "separated").finally(() => {
+          b.disabled = false;
+        });
+      });
       return;
     }
 
@@ -882,11 +902,52 @@ export async function renderWizardView(root, datasetId) {
       render();
     });
 
-    // Step 4: Split.
+    // Step 4: Split (two-way slider + numeric input sync, clamp on blur).
+    function syncSplitDom(val) {
+      const clamped = Math.max(50, Math.min(95, Math.round(val)));
+      const estTrain = Math.floor((info.row_count * clamped) / 100);
+      const estTest = info.row_count - estTrain;
+      const pctLbl = root.querySelector("#split-pct-label");
+      const testLbl = root.querySelector("#split-test-label");
+      const barTrain = root.querySelector("#split-bar-train");
+      const barTest = root.querySelector("#split-bar-test");
+      const estTrainEl = root.querySelector("#split-est-train");
+      const estTestEl = root.querySelector("#split-est-test");
+      if (pctLbl) pctLbl.textContent = `${clamped}%`;
+      if (testLbl) testLbl.textContent = `${100 - clamped}%`;
+      if (barTrain) barTrain.style.width = `${clamped}%`;
+      if (barTest) barTest.style.width = `${100 - clamped}%`;
+      if (estTrainEl) estTrainEl.textContent = `${estTrain} rows`;
+      if (estTestEl) estTestEl.textContent = `${estTest} rows`;
+    }
+
     root.querySelector("#split-range")?.addEventListener("input", (e) => {
-      cfg.train_percent = Number(e.target.value);
+      const val = Math.max(50, Math.min(95, Number(e.target.value) || 80));
+      cfg.train_percent = val;
+      const numEl = root.querySelector("#split-num");
+      if (numEl) numEl.value = String(val);
+      syncSplitDom(val);
       updateDraft();
-      render();
+    });
+    root.querySelector("#split-num")?.addEventListener("input", (e) => {
+      const parsed = Number(e.target.value);
+      if (!Number.isNaN(parsed) && parsed >= 50 && parsed <= 95) {
+        cfg.train_percent = Math.round(parsed);
+        const rangeEl = root.querySelector("#split-range");
+        if (rangeEl) rangeEl.value = String(cfg.train_percent);
+        syncSplitDom(cfg.train_percent);
+        updateDraft();
+      }
+    });
+    root.querySelector("#split-num")?.addEventListener("blur", (e) => {
+      const parsed = Number(e.target.value);
+      const clamped = Number.isNaN(parsed) ? 80 : Math.max(50, Math.min(95, Math.round(parsed)));
+      cfg.train_percent = clamped;
+      e.target.value = String(clamped);
+      const rangeEl = root.querySelector("#split-range");
+      if (rangeEl) rangeEl.value = String(clamped);
+      syncSplitDom(clamped);
+      updateDraft();
     });
     root.querySelector("#opt-stratify")?.addEventListener("change", (e) => {
       cfg.stratify = e.target.checked;
