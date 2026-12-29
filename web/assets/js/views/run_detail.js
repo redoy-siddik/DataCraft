@@ -1,6 +1,7 @@
 // Run detail view (#/runs/{id}): config, manifest, explained warnings, downloads, clean profile.
 
 import { api } from "../api.js";
+import { downloadArtifact } from "../downloads.js";
 import { icon } from "../icons.js";
 import { navigate, setCleanup } from "../router.js";
 import { confirmModal, escapeHtml, formatDate, statusBadge, toast } from "../ui.js";
@@ -117,13 +118,13 @@ export async function renderRunDetailView(root, runId) {
       run.status === "completed"
         ? ARTIFACTS.map(
             (a) => `
-            <a class="demo-card" href="/api/runs/${run.id}/download?artifact=${encodeURIComponent(a.key)}" style="text-decoration:none;">
-              <div class="flex items-center justify-between gap-2">
+            <button type="button" class="demo-card download-card" data-download="${escapeHtml(a.key)}">
+              <div class="flex items-center justify-between gap-2" style="width:100%;">
                 <strong style="color:var(--text-primary);">${escapeHtml(a.label)}</strong>
                 ${icon("download", 15)}
               </div>
-              <p>${escapeHtml(a.desc)}</p>
-            </a>
+              <p style="text-align:left;">${escapeHtml(a.desc)}</p>
+            </button>
           `,
           ).join("")
         : `<p class="text-muted">Downloads are available once a run completes.</p>`;
@@ -220,6 +221,17 @@ export async function renderRunDetailView(root, runId) {
       </section>
     `;
 
+    root.querySelectorAll("[data-download]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        btn.disabled = true;
+        try {
+          await downloadArtifact(run.id, btn.getAttribute("data-download"));
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    });
+
     root.querySelector("#btn-delete-run")?.addEventListener("click", async () => {
       const ok = await confirmModal({
         title: `Delete run #${run.id}?`,
@@ -255,10 +267,10 @@ export async function renderRunDetailView(root, runId) {
             const job = await api.get(`/api/jobs/${jobId}`);
             if (job.status === "completed") {
               btn.disabled = false;
-              const url = job.result?.report_url;
-              if (url) {
+              const reportId = job.result?.report_id;
+              if (reportId) {
                 toast("Clean profile report ready", "success");
-                window.open(url, "_blank", "noopener,noreferrer");
+                navigate(`/reports/${reportId}`);
               }
               return;
             }

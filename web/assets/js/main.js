@@ -9,6 +9,7 @@ import { renderAuthView } from "./views/auth.js";
 import { renderDashboardView } from "./views/dashboard.js";
 import { renderDatasetsView } from "./views/datasets.js";
 import { renderLearnView } from "./views/learn.js";
+import { renderReportViewer } from "./views/report_viewer.js";
 import { renderRunDetailView } from "./views/run_detail.js";
 import { renderRunsView } from "./views/runs.js";
 import { renderSettingsView } from "./views/settings.js";
@@ -179,6 +180,7 @@ function updateActiveNav(path) {
     const isActive =
       path === navPath ||
       (navPath === "/datasets" && path.startsWith("/wizard/")) ||
+      (navPath === "/datasets" && path.startsWith("/reports/")) ||
       (navPath === "/runs" && path.startsWith("/runs/"));
     link.classList.toggle("active", isActive);
   }
@@ -246,6 +248,13 @@ async function init() {
     setPageMeta(`Run #${runId}`, `Workspace / Runs / #${runId}`);
     updateActiveNav("/runs");
     renderRunDetailView(getContentRoot(), Number(runId));
+  });
+
+  registerRoute(/^\/reports\/(\d+)$/, ([reportId]) => {
+    if (!ensureAuthedShell()) return;
+    setPageMeta(`Report #${reportId}`, `Workspace / Reports / #${reportId}`);
+    updateActiveNav("/datasets");
+    renderReportViewer(getContentRoot(), Number(reportId));
   });
 
   registerRoute(/^\/learn(?:\?.*)?$/, () => {

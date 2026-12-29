@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import ctypes
 import faulthandler
 import json
@@ -16,6 +17,7 @@ import urllib.error
 import urllib.request
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from datacraft import __version__
 from datacraft.paths import ensure_dirs
@@ -142,6 +144,71 @@ def _ensure_std_streams() -> None:
         sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
 
 
+class DesktopApi:
+    """JavaScript bridge exposed to the pywebview shell for native file saving."""
+
+    def __init__(self) -> None:
+        self._window: Any = None
+
+    def attach_window(self, window: Any) -> None:
+        """Bind the created pywebview window instance for native dialogs."""
+        self._window = window
+
+    def _dialog_type(self, name: str) -> Any:
+        import webview
+
+        file_dialog_enum = getattr(webview, "FileDialog", None)
+        if file_dialog_enum is not None:
+            return getattr(file_dialog_enum, name)
+        return getattr(webview, f"{name}_DIALOG")
+
+    def save_file(
+        self,
+        suggested_name: str,
+        data_b64: str,
+        directory: str | None = None,
+    ) -> dict[str, Any]:
+        """Decode base64 bytes and save directly to ``directory`` or via native SAVE dialog."""
+        safe_name = Path(suggested_name or "download").name.strip() or "download"
+        raw_bytes = base64.b64decode(data_b64)
+
+        if directory and str(directory).strip():
+            target_dir = Path(str(directory)).expanduser()
+            target_dir.mkdir(parents=True, exist_ok=True)
+            target_path = target_dir / safe_name
+            target_path.write_bytes(raw_bytes)
+            return {"saved": True, "path": str(target_path)}
+
+        if self._window is None:
+            raise RuntimeError("Desktop window is not attached")
+
+        result = self._window.create_file_dialog(
+            self._dialog_type("SAVE"),
+            save_filename=safe_name,
+        )
+        if not result:
+            return {"saved": False, "path": None}
+
+        chosen = result[0] if isinstance(result, (list, tuple)) else result
+        if not chosen:
+            return {"saved": False, "path": None}
+
+        chosen_path = Path(str(chosen))
+        chosen_path.parent.mkdir(parents=True, exist_ok=True)
+        chosen_path.write_bytes(raw_bytes)
+        return {"saved": True, "path": str(chosen_path)}
+
+    def pick_folder(self) -> str | None:
+        """Open a native folder-picker dialog and return the chosen path or ``None``."""
+        if self._window is None:
+            return None
+        result = self._window.create_file_dialog(self._dialog_type("FOLDER"))
+        if not result:
+            return None
+        chosen = result[0] if isinstance(result, (list, tuple)) else result
+        return str(chosen) if chosen else None
+
+
 def main() -> int:
     """Launch the DataCraft desktop shell and embedded localhost server."""
     # Must be set before sklearn/joblib imports so frozen builds never respawn the EXE.
@@ -202,13 +269,17 @@ def main() -> int:
         storage_dir.mkdir(parents=True, exist_ok=True)
         app_url = f"http://{DEFAULT_HOST}:{port}/"
 
-        webview.create_window(
+        webview.settings["ALLOW_DOWNLOADS"] = True
+        api_bridge = DesktopApi()
+        window = webview.create_window(
             "DataCraft",
             app_url,
             width=1280,
             height=860,
             min_size=(1000, 680),
+            js_api=api_bridge,
         )
+        api_bridge.attach_window(window)
         webview.start(private_mode=False, storage_path=str(storage_dir))
         return 0
     except KeyboardInterrupt:

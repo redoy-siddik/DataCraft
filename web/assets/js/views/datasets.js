@@ -292,10 +292,10 @@ export async function renderDatasetsView(root) {
               () => {},
               (job) => {
                 btn.disabled = false;
-                const url = job.result?.report_url;
-                if (url) {
+                const reportId = job.result?.report_id;
+                if (reportId) {
                   toast("Raw profile report ready", "success");
-                  window.open(url, "_blank", "noopener,noreferrer");
+                  navigate(`/reports/${reportId}`);
                 }
               },
               (errMsg) => {

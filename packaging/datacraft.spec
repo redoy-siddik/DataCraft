@@ -38,6 +38,10 @@ hiddenimports = [
     "clr",
 ]
 hiddenimports += collect_submodules("datacraft")
+# ydata_profiling dynamically imports model/pandas/* via importlib at runtime.
+hiddenimports += collect_submodules("ydata_profiling")
+hiddenimports += collect_submodules("visions")
+hiddenimports += collect_submodules("multimethod")
 
 excludes = [
     "tkinter",

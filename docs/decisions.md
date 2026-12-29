@@ -147,3 +147,18 @@ the Phase 1 engine intentionally applies these 11 fixes:
 6. **Frozen-safe resource helper (`src/datacraft/resources.py`)**: Resolves `web/`,
    `branding/`, `schema.sql`, and `demo_data/` via `sys._MEIPASS` when frozen and
    repository root in dev mode.
+
+## Phase 4.1 Hotfix Decisions
+
+1. **Dynamic `ydata_profiling` imports in PyInstaller**: `ydata_profiling/model/pandas/__init__.py`
+   loads 18 `describe_*` modules via `importlib.import_module()`, which static analysis
+   misses. `packaging/datacraft.spec` now uses `collect_submodules` for
+   `ydata_profiling`, `visions`, and `multimethod`, and the frozen smoke test asserts
+   both raw and clean profiling complete inside `DataCraft.exe`.
+2. **Desktop-native downloads via `js_api` + `ALLOW_DOWNLOADS`**: WebView2 blocks
+   standard anchor downloads by default. `shell.py` enables `ALLOW_DOWNLOADS` and
+   exposes `DesktopApi.save_file` / `pick_folder`; the UI uses one unified
+   `downloadArtifact` / `saveReportHtml` helper honoring user save-location settings.
+3. **In-app sandboxed report viewer (`#/reports/{id}`)**: Replaces `window.open`
+   with an in-app route embedding `/api/reports/{id}` inside a full-height `<iframe>`
+   protected by the server's `sandbox allow-scripts allow-popups` CSP header.

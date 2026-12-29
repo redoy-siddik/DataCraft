@@ -670,3 +670,124 @@ details.edu-box .edu-body {
     grid-template-columns: 1fr;
   }
 }
+
+/* Download card button */
+button.download-card {
+  width: 100%;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+button.download-card:hover:not(:disabled) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* In-app sandboxed report viewer */
+.report-viewer {
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - var(--topbar-height) - 62px);
+  min-height: 520px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  box-shadow: var(--shadow-xs);
+}
+
+.report-viewer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--bg-surface-alt);
+  flex-wrap: wrap;
+}
+
+.report-iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: #ffffff;
+}
+
+/* Highlight newly added dataset row */
+tr.row-highlight {
+  background: var(--success-soft) !important;
+}
+
+/* Upload success banner */
+.upload-success-panel {
+  background: var(--success-soft);
+  border: 1px solid rgba(34, 197, 94, 0.35);
+  border-radius: var(--radius-md);
+  padding: 16px 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+}
+
+.upload-success-panel strong {
+  color: var(--success-text);
+  font-size: 14px;
+}
+
+/* Wizard review grouped cards */
+.review-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.review-card {
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}
+
+.review-card h3 {
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+
+.review-card p,
+.review-card li {
+  font-size: 12.5px;
+  color: var(--text-primary);
+  margin: 2px 0;
+}
+
+.review-card ul {
+  margin: 4px 0 0 16px;
+  padding: 0;
+}
+
+details.raw-json-box {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  background: var(--bg-surface-alt);
+}
+
+details.raw-json-box summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+
+details.raw-json-box pre {
+  margin-top: 10px;
+}
