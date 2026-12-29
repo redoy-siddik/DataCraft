@@ -3,6 +3,7 @@
 import { api } from "../api.js";
 import { downloadArtifact } from "../downloads.js";
 import { icon } from "../icons.js";
+import { beginActiveJob, endActiveJob } from "../idle.js";
 import { renderReviewSummaryHtml } from "../review_summary.js";
 import { navigate, setCleanup } from "../router.js";
 import { escapeHtml, statusBadge, toast } from "../ui.js";
@@ -721,7 +722,16 @@ export async function renderWizardView(root, datasetId) {
     let pollTimer = null;
     let clockTimer = null;
     let delay = 1200;
+    let released = false;
 
+    const releaseJob = () => {
+      if (!released) {
+        released = true;
+        endActiveJob();
+      }
+    };
+
+    beginActiveJob();
     runningState = { jobId, runId, status: "queued", startedAt: Date.now(), error: null, run: null };
     renderProgressPanel();
 
@@ -733,6 +743,7 @@ export async function renderWizardView(root, datasetId) {
 
     stopPolling = () => {
       cancelled = true;
+      releaseJob();
       if (pollTimer) window.clearTimeout(pollTimer);
       if (clockTimer) window.clearInterval(clockTimer);
     };

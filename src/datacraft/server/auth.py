@@ -19,6 +19,7 @@ from datacraft.server.security import (
     clear_session_cookie,
     hash_password,
     make_session_token,
+    needs_rehash,
     parse_session_token,
     set_session_cookie,
     verify_password,
@@ -170,7 +171,22 @@ def login(
 
     user_id = int(row["id"])
     sid = uuid4().hex
-    conn.execute("UPDATE users SET session_id = ? WHERE id = ?;", (sid, user_id))
+    if needs_rehash(str(row["password_hash"])):
+        new_hash = hash_password(body.password)
+        conn.execute(
+            "UPDATE users SET password_hash = ?, session_id = ? WHERE id = ?;",
+            (new_hash, sid, user_id),
+        )
+        log_event(
+            conn,
+            user_id=user_id,
+            entity="user",
+            entity_id=user_id,
+            action="password_rehash",
+            message="Upgraded password hash parameters transparently on login",
+        )
+    else:
+        conn.execute("UPDATE users SET session_id = ? WHERE id = ?;", (sid, user_id))
     log_event(
         conn,
         user_id=user_id,
@@ -205,9 +221,11 @@ def logout(response: Response, user: CurrentUser, conn: DbConn) -> dict[str, str
 
 
 @router.get("/me")
-def me(user: CurrentUser) -> dict[str, Any]:
-    """Return the authenticated user's public profile."""
-    return _public_user(user)
+def me(request: Request, user: CurrentUser) -> dict[str, Any]:
+    """Return the authenticated user's public profile and idle timeout policy."""
+    profile = _public_user(user)
+    profile["idle_minutes"] = int(request.app.state.settings.idle_minutes)
+    return profile
 
 
 @router.post("/password")

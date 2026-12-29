@@ -123,3 +123,62 @@ def test_csrf_enforced_on_mutating_endpoints() -> None:
         )
         assert non_ascii.status_code == 403
         assert non_ascii.json()["error"]["code"] == "csrf_failed"
+
+
+def test_login_transparently_rehashes_outdated_argon2_hash(app_client: CsrfClient) -> None:
+    from argon2 import PasswordHasher
+
+    from datacraft.server.db import connect
+
+    assert app_client.register("rehashuser", "password123").status_code == 201
+    # Store a weaker-cost argon2id hash so check_needs_rehash returns True.
+    weak_hash = PasswordHasher(time_cost=1, memory_cost=8192, parallelism=1).hash("password123")
+    db_path = app_client.raw.app.state.paths.db_path
+    conn = connect(db_path)
+    try:
+        conn.execute(
+            "UPDATE users SET password_hash = ? WHERE username = 'rehashuser';",
+            (weak_hash,),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    assert app_client.login("rehashuser", "password123").status_code == 200
+    check = connect(db_path)
+    try:
+        row = check.execute(
+            "SELECT password_hash FROM users WHERE username = 'rehashuser';"
+        ).fetchone()
+        assert row["password_hash"] != weak_hash
+        audit = check.execute(
+            "SELECT action FROM events WHERE action = 'password_rehash';"
+        ).fetchone()
+        assert audit is not None
+    finally:
+        check.close()
+
+
+def test_idle_timeout_exposed_on_me_and_idle_js_contract(
+    app_client: CsrfClient,
+    monkeypatch,
+) -> None:
+    from pathlib import Path
+
+    monkeypatch.setenv("DATACRAFT_IDLE_MINUTES", "15")
+    assert app_client.register("idleuser", "password123").status_code == 201
+    me = app_client.get("/api/auth/me")
+    assert me.status_code == 200
+    assert me.json()["idle_minutes"] == 30  # captured at app lifespan startup
+
+    idle_resp = app_client.get("/assets/js/idle.js")
+    assert idle_resp.status_code == 200
+    assert idle_resp.headers["cache-control"] == "no-cache"
+    idle_path = Path(__file__).resolve().parents[2] / "web" / "assets" / "js" / "idle.js"
+    idle_src = idle_path.read_text(encoding="utf-8")
+    assert "export function createIdleController" in idle_src
+    assert "beginActiveJob" in idle_src
+    assert "endActiveJob" in idle_src
+    assert "isBusy()" in idle_src
+    assert "onWarn()" in idle_src
+    assert "onLogout()" in idle_src

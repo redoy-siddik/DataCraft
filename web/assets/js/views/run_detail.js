@@ -3,6 +3,7 @@
 import { api } from "../api.js";
 import { downloadArtifact } from "../downloads.js";
 import { icon } from "../icons.js";
+import { beginActiveJob, endActiveJob } from "../idle.js";
 import { renderReviewSummaryHtml } from "../review_summary.js";
 import { navigate, setCleanup } from "../router.js";
 import { confirmModal, escapeHtml, formatDate, statusBadge, toast } from "../ui.js";
@@ -258,8 +259,17 @@ export async function renderRunDetailView(root, runId) {
         toast("Generating clean dataset profile…", "info");
         let cancelled = false;
         let timer = null;
+        let released = false;
+        const releaseJob = () => {
+          if (!released) {
+            released = true;
+            endActiveJob();
+          }
+        };
+        beginActiveJob();
         stopPoll = () => {
           cancelled = true;
+          releaseJob();
           if (timer) window.clearTimeout(timer);
         };
         const tick = async () => {
@@ -267,6 +277,7 @@ export async function renderRunDetailView(root, runId) {
           try {
             const job = await api.get(`/api/jobs/${jobId}`);
             if (job.status === "completed") {
+              releaseJob();
               btn.disabled = false;
               const reportId = job.result?.report_id;
               if (reportId) {
@@ -276,12 +287,14 @@ export async function renderRunDetailView(root, runId) {
               return;
             }
             if (job.status === "failed") {
+              releaseJob();
               btn.disabled = false;
               toast(job.error_message || "Profile failed", "error");
               return;
             }
             timer = window.setTimeout(tick, 1400);
           } catch (err) {
+            releaseJob();
             btn.disabled = false;
             toast(err.message || "Polling failed", "error");
           }

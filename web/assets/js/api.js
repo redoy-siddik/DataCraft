@@ -11,9 +11,14 @@ export class ApiClientError extends Error {
 }
 
 let unauthorizedHandler = null;
+let unreachableHandler = null;
 
 export function setUnauthorizedHandler(fn) {
   unauthorizedHandler = fn;
+}
+
+export function setUnreachableHandler(fn) {
+  unreachableHandler = fn;
 }
 
 export function getCookie(name) {
@@ -57,12 +62,23 @@ export async function apiRequest(
     body = JSON.stringify(json);
   }
 
-  const response = await fetch(path, {
-    method: upperMethod,
-    headers,
-    body,
-    credentials: "same-origin",
-  });
+  let response;
+  try {
+    response = await fetch(path, {
+      method: upperMethod,
+      headers,
+      body,
+      credentials: "same-origin",
+    });
+    if (unreachableHandler) unreachableHandler(false);
+  } catch (networkErr) {
+    if (unreachableHandler) unreachableHandler(true);
+    throw new ApiClientError(
+      0,
+      "server_unreachable",
+      "Cannot reach the local DataCraft server. Click Retry or restart the app.",
+    );
+  }
 
   if (response.status === 401 && !suppressAuthRedirect && unauthorizedHandler) {
     unauthorizedHandler();

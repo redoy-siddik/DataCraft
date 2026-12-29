@@ -1,7 +1,8 @@
 // DataCraft SPA bootstrap and persistent navy-sidebar application shell.
 
-import { api, setUnauthorizedHandler } from "./api.js";
+import { api, setUnauthorizedHandler, setUnreachableHandler } from "./api.js";
 import { icon } from "./icons.js";
+import { createIdleController } from "./idle.js";
 import { navigate, registerRoute, setRouteChangeCallback, startRouter } from "./router.js";
 import {
   applyTheme,
@@ -27,6 +28,75 @@ import { renderWizardView } from "./views/wizard.js";
 let shellMounted = false;
 let currentPageTitle = "Dashboard";
 let currentBreadcrumb = "Home / Dashboard";
+let idleController = null;
+let idleMinutes = 30;
+
+function stopIdleTimer() {
+  if (idleController) {
+    idleController.stop();
+    idleController = null;
+  }
+}
+
+async function performLogout(message = "Signed out", kind = "info") {
+  stopIdleTimer();
+  try {
+    await api.post("/api/auth/logout", {}, { suppressAuthRedirect: true });
+  } catch {
+    // Proceed to auth screen even if session already expired.
+  }
+  setUser(null);
+  shellMounted = false;
+  toast(message, kind);
+  navigate("/auth");
+}
+
+function startIdleTimer() {
+  stopIdleTimer();
+  const minutes = Number(state.user?.idle_minutes) || idleMinutes || 30;
+  idleMinutes = minutes;
+  idleController = createIdleController({
+    timeoutMs: minutes * 60 * 1000,
+    warnLeadMs: 60 * 1000,
+    onWarn: () => toast("You will be signed out in 60 seconds due to inactivity.", "warning", 8000),
+    onLogout: () => performLogout("Signed out after inactivity.", "warning"),
+  });
+  idleController.start();
+}
+
+function setOfflineBannerVisible(show) {
+  let banner = document.getElementById("offline-banner");
+  if (!show) {
+    if (banner) banner.remove();
+    return;
+  }
+  if (banner) return;
+  banner = document.createElement("div");
+  banner.id = "offline-banner";
+  banner.className = "offline-banner";
+  banner.setAttribute("role", "alert");
+
+  const text = document.createElement("span");
+  text.textContent = "Server unreachable — the local DataCraft backend is not responding.";
+
+  const retryBtn = document.createElement("button");
+  retryBtn.type = "button";
+  retryBtn.className = "btn btn-secondary btn-sm";
+  retryBtn.textContent = "Retry";
+  retryBtn.addEventListener("click", async () => {
+    retryBtn.disabled = true;
+    try {
+      await api.get("/api/health", { suppressAuthRedirect: true });
+      setOfflineBannerVisible(false);
+      toast("Reconnected to DataCraft server", "success");
+    } catch {
+      retryBtn.disabled = false;
+    }
+  });
+
+  banner.append(text, retryBtn);
+  document.body.prepend(banner);
+}
 
 const NAV_ITEMS = [
   { section: "Menu" },
@@ -153,15 +223,7 @@ function mountShell() {
     if (action === "settings") {
       navigate("/settings");
     } else if (action === "logout") {
-      try {
-        await api.post("/api/auth/logout", {}, { suppressAuthRedirect: true });
-      } catch {
-        // Proceed to auth screen even if session already expired.
-      }
-      setUser(null);
-      shellMounted = false;
-      toast("Signed out", "info");
-      navigate("/auth");
+      await performLogout("Signed out", "info");
     }
   });
 }
@@ -197,10 +259,12 @@ function updateActiveNav(path) {
 
 function ensureAuthedShell() {
   if (!state.user) {
+    stopIdleTimer();
     navigate("/auth");
     return false;
   }
   if (!shellMounted) mountShell();
+  if (!idleController) startIdleTimer();
   syncHeader();
   return true;
 }
@@ -211,9 +275,14 @@ async function init() {
   subscribe(syncHeader);
 
   setUnauthorizedHandler(() => {
+    stopIdleTimer();
     setUser(null);
     shellMounted = false;
     navigate("/auth");
+  });
+
+  setUnreachableHandler((isDown) => {
+    setOfflineBannerVisible(isDown);
   });
 
   setRouteChangeCallback((path) => {
@@ -221,6 +290,7 @@ async function init() {
   });
 
   registerRoute(/^\/auth$/, () => {
+    stopIdleTimer();
     shellMounted = false;
     renderAuthView(document.getElementById("app"));
   });

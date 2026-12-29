@@ -37,6 +37,14 @@ def verify_password(password_hash: str, password: str) -> bool:
         return False
 
 
+def needs_rehash(password_hash: str) -> bool:
+    """Return ``True`` when an argon2 hash should be upgraded to current parameters."""
+    try:
+        return bool(_hasher.check_needs_rehash(password_hash))
+    except InvalidHashError:
+        return False
+
+
 def _serializer(secret_key: str) -> URLSafeTimedSerializer:
     return URLSafeTimedSerializer(secret_key, salt=_SESSION_SALT)
 

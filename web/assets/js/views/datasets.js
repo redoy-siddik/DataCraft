@@ -2,6 +2,7 @@
 
 import { api } from "../api.js";
 import { icon } from "../icons.js";
+import { beginActiveJob, endActiveJob } from "../idle.js";
 import { navigate, setCleanup } from "../router.js";
 import {
   closeModal,
@@ -18,6 +19,16 @@ function pollJob(jobId, onUpdate, onDone, onError) {
   let cancelled = false;
   let timer = null;
   let delay = 1000;
+  let released = false;
+
+  const releaseJob = () => {
+    if (!released) {
+      released = true;
+      endActiveJob();
+    }
+  };
+
+  beginActiveJob();
 
   async function tick() {
     if (cancelled) return;
@@ -26,16 +37,19 @@ function pollJob(jobId, onUpdate, onDone, onError) {
       if (cancelled) return;
       onUpdate(job);
       if (job.status === "completed") {
+        releaseJob();
         onDone(job);
         return;
       }
       if (job.status === "failed") {
+        releaseJob();
         onError(job.error_message || "Job failed");
         return;
       }
       delay = Math.min(3000, Math.round(delay * 1.25));
       timer = window.setTimeout(tick, delay);
     } catch (err) {
+      releaseJob();
       if (!cancelled) onError(err.message || "Failed to poll job status");
     }
   }
@@ -43,6 +57,7 @@ function pollJob(jobId, onUpdate, onDone, onError) {
   timer = window.setTimeout(tick, 400);
   return () => {
     cancelled = true;
+    releaseJob();
     if (timer) window.clearTimeout(timer);
   };
 }

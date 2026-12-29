@@ -12,10 +12,12 @@ from datacraft.paths import DataCraftPaths, ensure_dirs, get_paths
 ENV_SECRET_KEY = "DATACRAFT_SECRET_KEY"
 ENV_MAX_UPLOAD_MB = "DATACRAFT_MAX_UPLOAD_MB"
 ENV_PORT = "DATACRAFT_PORT"
+ENV_IDLE_MINUTES = "DATACRAFT_IDLE_MINUTES"
 
 DEFAULT_HOST = "127.0.0.1"
 DEFAULT_PORT = 8765
 DEFAULT_MAX_UPLOAD_MB = 200
+DEFAULT_IDLE_MINUTES = 30
 _SECRET_FILE_NAME = "secret.key"
 
 
@@ -26,6 +28,7 @@ class Settings:
     paths: DataCraftPaths
     secret_key: str
     max_upload_mb: int
+    idle_minutes: int = DEFAULT_IDLE_MINUTES
     host: str = DEFAULT_HOST
     port: int = DEFAULT_PORT
 
@@ -68,10 +71,17 @@ def load_settings() -> Settings:
     except ValueError:
         port = DEFAULT_PORT
 
+    raw_idle = os.environ.get(ENV_IDLE_MINUTES, str(DEFAULT_IDLE_MINUTES)).strip()
+    try:
+        idle_minutes = max(1, int(raw_idle))
+    except ValueError:
+        idle_minutes = DEFAULT_IDLE_MINUTES
+
     return Settings(
         paths=paths,
         secret_key=secret_key,
         max_upload_mb=max_upload_mb,
+        idle_minutes=idle_minutes,
         host=DEFAULT_HOST,
         port=port,
     )

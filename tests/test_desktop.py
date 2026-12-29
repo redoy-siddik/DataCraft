@@ -197,5 +197,5 @@ def test_purge_webview_cache_only_removes_cache_dirs(tmp_path: Path) -> None:
     assert (default_profile / "Cache").is_dir()
 
 
-def test_version_bumped_to_0_1_3() -> None:
-    assert __version__ == "0.1.3"
+def test_version_bumped_to_1_0_0() -> None:
+    assert __version__ == "1.0.0"
